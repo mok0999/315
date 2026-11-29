@@ -4149,15 +4149,19 @@ function parseNamePrefix(s){
 }
 /* 자동 말풍선 대상인가 — 따옴표("" 「」)가 있거나, 따옴표가 없어도 '이름｜대사' 형식이면.
    이름은 20자 이내, 문장부호 없이, 뒤에 대사가 있어야 한다 (지문 속 ｜ 를 이름으로 오인하지 않도록) */
-function autoBubbleTrigger(plain){
-  const s=String(plain||'');
-  if(/["“”「」]/.test(s)) return true;
-  const m=/^\s*\[?([^\[\]｜|\n]{1,20})[｜|]\s*(\S[\s\S]*)$/.exec(s);
+function isNameLine(line){
+  const m=/^\s*\[?([^\[\]｜|\n]{1,20})[｜|]\s*\S/.exec(String(line||''));
   if(!m) return false;
   const nm=m[1].trim();
   return !!nm && !/[.,!?…~。、，！？]/.test(nm);
 }
+function autoBubbleTrigger(plain){
+  const s=String(plain||'');
+  if(/["“”「」]/.test(s)) return true;
+  return isNameLine(s);
+}
 window.autoBubbleTrigger=autoBubbleTrigger;
+window.__isNameLine=isNameLine;
 function matchMemberByName(name){
   if(!name||!state.members.length) return null;
   const n=name.trim(); if(!n) return null;
@@ -19429,10 +19433,39 @@ function autoPick(m){
   return null;
 }
 
+/* 문단을 안 나누고 '이름｜대사' 줄을 연달아 넣은 블럭 → 이름｜ 줄마다 따로 떼어 낸다.
+   첫 줄이 이름｜ 으로 시작하고 이름｜ 줄이 2개 이상일 때만 (보통 글 블럭 속 줄바꿈은 그대로).
+   이름｜ 이 없는 다음 줄은 바로 위 사람의 대사로 이어 붙인다. */
+function splitNameLineBlocks(st){
+  const isName=window.__isNameLine;
+  if(typeof isName!=='function') return;
+  const out=[]; let changed=false;
+  st.messages.forEach(m=>{
+    const t=m&&(m.type||'chat');
+    const can=m&&typeof m.content==='string'&&m.content.indexOf('\n')>=0&&!m.noAutoQuote
+      &&(t==='text'||(t==='chat'&&m.autoBubbled));
+    if(!can){ out.push(m); return; }
+    const lines=m.content.split('\n');
+    const first=lines.findIndex(l=>l.trim()!=='');
+    if(first<0||!isName(lines[first])){ out.push(m); return; }
+    const starts=[];
+    lines.forEach((l,i)=>{ if(i>=first&&isName(l)) starts.push(i); });
+    if(starts.length<2){ out.push(m); return; }
+    const chunks=starts.map((st0,k)=>lines.slice(st0,k+1<starts.length?starts[k+1]:lines.length).join('\n').replace(/\s+$/,''));
+    chunks.forEach((c,k)=>{
+      if(k===0){ m.content=c; if(m.autoBubbled){ m.type='text'; delete m.senderId; delete m.autoBubbled; delete m.autoSenderId; } out.push(m); }
+      else out.push({id:uid(),type:'text',content:c,...(m.align?{align:m.align}:{})});
+    });
+    changed=true;
+  });
+  if(changed){ st.messages.length=0; out.forEach(x=>st.messages.push(x)); }
+}
+
 function syncAutoBubbles(){
   const st=ST();
   if(!st||!Array.isArray(st.messages)) return;
   const on=!!st.autoQuoteBubble&&!!(st.members&&st.members.length);
+  if(on){ try{ splitNameLineBlocks(st); }catch(_){} }
   st.messages.forEach(m=>{
     if(!m) return;
 
