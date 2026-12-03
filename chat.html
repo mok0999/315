@@ -14155,6 +14155,7 @@ try{
 #stickerLayer .st-rz{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;
   border:2px solid #fff;border-radius:50%;background:var(--accent);cursor:nwse-resize;
   pointer-events:auto;touch-action:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#stickerLayer .sticker > canvas.st-crisp{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 #stickerLayer .st-tbar{position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);display:flex;gap:4px;
   pointer-events:auto;line-height:1.2;white-space:nowrap;z-index:2}
 #stickerLayer .st-tbar button{border:0;border-radius:999px;padding:5px 10px;background:rgba(28,28,30,.88);color:#fff;
@@ -14809,10 +14810,16 @@ function roundedPoly(ctx,pts,r){
   }
   ctx.closePath();
 }
-async function bake(text,inv){
+async function bake(text,inv,opt){
   const st=boxStyle(inv);
-  try{ if(document.fonts){ await Promise.all([document.fonts.load('500 '+st.fs+'px '+st.font,'가A'),document.fonts.load('700 '+st.fs+'px '+st.font,'가A')]); await document.fonts.ready; } }catch(_){}
-  const R=3, cv=document.createElement('canvas'), ctx=cv.getContext('2d');
+  /* 한글 웹글꼴은 글자 묶음(unicode-range)별로 따로 받아진다. 스티커에 쓰는 글자를 전부
+     미리 받아 두지 않으면, 아직 안 받은 글자만 다른 글꼴로 그려져 글씨가 뒤죽박죽이 된다. */
+  try{ if(document.fonts){
+    const chars=[...new Set(String(text).replace(/\s+/g,''))].join('')+'가나다힣';
+    await Promise.all(['400','500','700'].map(w=>document.fonts.load(w+' '+st.fs+'px '+st.font,chars).catch(()=>{})));
+    await document.fonts.ready;
+  } }catch(_){}
+  const R=(opt&&opt.R>0)?opt.R:3, cv=document.createElement('canvas'), ctx=cv.getContext('2d');
   const lines=layout(toGlyphs(text,st),st,ctx).filter((l,i,a)=>l.gl.length||(i>0&&i<a.length-1));
   if(!lines.length) lines.push({gl:[],w:0});
   const r=st.radius, lh=st.lh, pY=st.padY;
@@ -14854,6 +14861,7 @@ async function bake(text,inv){
     let x=cx-l.w/2; const y=pY+k*lh+lh/2+baseOff;
     l.gl.forEach(g=>{ ctx.font=fontOf(g,st); ctx.fillStyle=g.col||st.fg; ctx.fillText(g.ch,x,y); x+=g.w; });
   });
+  if(opt&&opt.canvas) return {canvas:cv,w:W,h:H};
   return {src:cv.toDataURL('image/png'),w:W,h:H,nw:cv.width,nh:cv.height};
 }
 
@@ -14891,6 +14899,45 @@ window.__textSticker={
     rebake(id,s.text||'',!s.inv);
   }
 };
+
+/* ---------- 미리보기 선명하게 ----------
+   저장용 그림은 3배 크기라 화면에서는 브라우저가 크게 줄여 보여 주는데, 이때 획 굵기가
+   들쭉날쭉해진다. 그래서 화면에는 '지금 보이는 크기 그대로' 다시 그린 캔버스를 위에 얹는다.
+   이 캔버스는 ctrl 클래스라 저장할 때는 기존 정리 루틴이 걷어 내고 3배 그림이 그대로 쓰인다. */
+const crispKey=new WeakMap();
+let crispBusy=false, crispAgain=false;
+async function refreshCrisp(){
+  if(crispBusy){ crispAgain=true; return; }
+  crispBusy=true;
+  try{
+    const list=(state.stickers||[]).filter(s=>s&&s.kind==='text');
+    for(const s of list){
+      const el=document.querySelector('#stickerLayer .sticker[data-sid="'+s.id+'"]'); if(!el) continue;
+      let cv=el.querySelector(':scope > canvas.st-crisp');
+      if(s.rot){ if(cv) cv.remove(); continue; }               /* 회전한 스티커는 구운 그림 그대로 */
+      const rect=el.getBoundingClientRect();
+      if(!rect.width||!el.offsetWidth||!s.tw) continue;
+      const dpr=window.devicePixelRatio||1;
+      const R=Math.max(0.5,Math.min(8,rect.width*dpr/s.tw));
+      const key=[s.text,s.inv?1:0,R.toFixed(3),s.tw].join('|');
+      if(cv&&crispKey.get(cv)===key) continue;
+      const r=await bake(s.text||'',!!s.inv,{R:R,canvas:true});
+      if(Math.abs(r.w-s.tw)>1){ if(cv) cv.remove(); continue; }  /* 글꼴이 달라져 크기가 어긋나면 얹지 않는다 */
+      if(!cv){ cv=document.createElement('canvas'); cv.className='st-crisp ctrl'; cv.setAttribute('aria-hidden','true'); el.insertBefore(cv,el.querySelector(':scope > .st-handles')); }
+      cv.width=r.canvas.width; cv.height=r.canvas.height;
+      cv.getContext('2d').drawImage(r.canvas,0,0);
+      crispKey.set(cv,key);
+    }
+  }catch(_){}
+  crispBusy=false;
+  if(crispAgain){ crispAgain=false; setTimeout(refreshCrisp,0); }
+}
+let crispT=0;
+const queueCrisp=()=>{ clearTimeout(crispT); crispT=setTimeout(refreshCrisp,60); };
+const _rp=window.renderPreview;
+window.renderPreview=function(){ const r=_rp.apply(this,arguments); queueCrisp(); return r; };
+window.addEventListener('resize',queueCrisp);
+setTimeout(queueCrisp,1500);
 
 /* ---------- [추가] 가로채기 ---------- */
 function intercept(){
