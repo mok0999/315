@@ -14589,7 +14589,7 @@ function syncPanel(){
     const n=(state.stickers||[]).length;
     t.textContent=n
       ? ('붙인 스티커 '+n+'개 \u00B7 끌어서 이동, 눌러서 크기\u00B7회전\u00B7삭제')
-      : '\u201C\uFF0B 이미지 선택\u201D 으로 고른 사진이 캔버스에 바로 붙어요';
+      : '\u201C\uFF0B 이미지 선택\u201D 으로 사진을 고르고, 설정한 뒤 [스티커 붙이기]';
   }
 }
 
@@ -14601,17 +14601,15 @@ window.setStickerMode=function(on){
   if(ed) ed.classList.toggle('sticker-on',stickerMode);
   if(!stickerMode){ selId=''; renderStickers(); }
   syncPanel();
-  if(stickerMode) T('스티커 모드 \u2014 고른 사진이 채팅에 끼워지지 않고 캔버스에 붙어요');
+  if(stickerMode) T('스티커 모드 \u2014 [스티커 붙이기]를 누르면 사진이 캔버스에 붙어요');
+  try{ if(!composerEditId&&state.composerType==='image'&&typeof addBtn!=='undefined') addBtn.textContent=stickerMode?'🖼 스티커 붙이기':'🖼 사진 추가'; }catch(_){}
 };
 
 /* ---------- 이미지 선택 결과 가로채기 ---------- */
 const _setDraft=window.setDraftMsgImage;
 window.setDraftMsgImage=function(src){
-  if(stickerMode&&src){
-    addSticker(src);
-    const f=document.getElementById('msgImgFile'); if(f) f.value='';
-    return;
-  }
+  /* 스티커 모드여도 바로 붙이지 않는다 — 고른 사진을 미리보기에 두고 라운드·투명도 등을
+     정한 뒤 [스티커 붙이기]를 눌러야 붙는다 */
   return _setDraft?_setDraft.apply(this,arguments):undefined;
 };
 
@@ -14619,8 +14617,26 @@ window.setDraftMsgImage=function(src){
 const _addMessage=window.addMessage;
 window.addMessage=function(){
   try{
-    if(stickerMode&&state.composerType==='image'&&!draftMsgImg){
-      T('스티커 모드예요 \u2014 \u201C\uFF0B 이미지 선택\u201D 으로 캔버스에 바로 붙여요');
+    if(stickerMode&&state.composerType==='image'){
+      const m=(typeof liveImageMsg==='function')?liveImageMsg():null;
+      if(m&&m.image){
+        /* 고치던 사진 블럭을 지금 설정 그대로 스티커로 */
+        const src=m.image;
+        window.__photoStickerActions.add(src,s=>{
+          try{ pushUndo('사진을 스티커로 변경'); }catch(_){}
+          s.round=m.round!==false;
+          if(Number(m.imgTransp)>0) s.transp=Number(m.imgTransp); else delete s.transp;
+          state.messages=state.messages.filter(x=>x.id!==m.id);
+          try{ cancelComposerEdit(); }catch(_){}
+        });
+        return;
+      }
+      if(!draftMsgImg){
+        T('\u201C\uFF0B 이미지 선택\u201D 으로 사진을 고른 다음 [스티커 붙이기]를 눌러 주세요');
+        return;
+      }
+      const src=draftMsgImg;
+      window.__photoStickerActions.add(src).then(()=>{ try{ resetDraftImg(); }catch(_){} });
       return;
     }
   }catch(_){}
@@ -25165,23 +25181,8 @@ sync();
  });
  split.onchange=()=>{const m=live();if(m){if(split.checked)placeSide(m,draftSide);else window.__photoColumnActions.restore(m.id);}else draftSplit=split.checked;sync();};
  fill.onchange=()=>{const m=live();if(m){pushUndo('사진 여백 꽉 채우기');if(fill.checked)m.columnFill=true;else delete m.columnFill;renderPreview();}else draftFill=fill.checked;sync();};
- let converting=false;
- $('stickerMode').addEventListener('change',async()=>{
-  sync();
-  if(!$('stickerMode').checked||converting)return;
-  const m=live(),src=m?m.image:draftMsgImg;
-  if(!src)return;
-  converting=true;
-  try{
-   await window.__photoStickerActions.add(src,s=>{
-    pushUndo('사진을 스티커로 변경');
-    s.round=m?m.round!==false:!!draftImgRound;
-    if(m){state.messages=state.messages.filter(x=>x.id!==m.id);cancelComposerEdit();}
-    resetDraftImg();
-   });
-   if(menu.matches(':popover-open'))menu.hidePopover();
-  }finally{converting=false;sync();}
- });
+ /* 스티커 토글은 '붙이는 방식'만 바꾼다 — 실제로 붙는 건 [스티커 붙이기] 를 눌렀을 때 */
+ $('stickerMode').addEventListener('change',()=>{ sync(); });
  const oldRefresh=refreshMsgImgEditor;refreshMsgImgEditor=function(){const r=oldRefresh.apply(this,arguments);sync();return r;};
  const oldReset=resetDraftImg;resetDraftImg=function(){draftSplit=draftFill=false;draftSide='left';const r=oldReset.apply(this,arguments);sync();return r;};
  const oldAdd=addImage;addImage=function(){
@@ -26529,7 +26530,7 @@ HTMLCanvasElement.prototype.toBlob=function(){
 <style id="moko-photo-size-css">
 #chat img.mimg[data-mk-fit]{object-fit:cover!important}
 html.mk #msgImgBody:not([hidden]){display:grid!important;grid-template-columns:120px minmax(0,1fr);gap:12px 14px;align-items:start}
-html.mk #msgImgBody .msg-img-thumb{width:120px;height:120px;box-sizing:border-box}
+html.mk #msgImgBody .msg-img-thumb{width:120px;height:auto;min-height:120px;align-self:stretch;box-sizing:border-box}
 html.mk #msgImgBody .msg-img-thumb img{width:100%!important;height:100%!important;object-fit:cover!important;display:block}
 html.mk #msgImgBody .msg-img-controls{min-width:0;overflow:hidden}
 html.mk #msgImgBody .msg-img-controls .rangewrap{display:flex;align-items:center;gap:6px;min-width:0}
@@ -26754,7 +26755,12 @@ html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-card.img-mode .com
 const $=id=>document.getElementById(id);
 const comp=()=>document.querySelector('.composer-card');
 /* 사진 탭 표시 (모바일 서식 줄 숨김용) */
-const syncMode=()=>{ const c=comp(); if(c) c.classList.toggle('img-mode',(state&&state.composerType)==='image'); };
+const syncMode=()=>{
+  const c=comp(); const img=(state&&state.composerType)==='image';
+  if(c) c.classList.toggle('img-mode',img);
+  /* 사진 탭 + 스티커 모드면 버튼 이름을 [스티커 붙이기] 로 */
+  try{ const t=$('stickerMode'); if(img&&!composerEditId&&t&&t.checked&&typeof addBtn!=='undefined') addBtn.textContent='🖼 스티커 붙이기'; }catch(_){}
+};
 const _setType=window.setMsgType;
 if(typeof _setType==='function') window.setMsgType=function(){ const r=_setType.apply(this,arguments); syncMode(); return r; };
 syncMode();
@@ -26764,10 +26770,11 @@ function init(){
   if(!body||!controls||typeof enhanceRange!=='function'){ return; }
   if($('mkImgTransp')) return;
   const f=document.createElement('div'); f.className='field'; f.id='mkImgTranspField';
-  f.innerHTML='<label class="lb">이미지 투명도<small id="mkImgTranspWho"></small></label><div class="rangewrap"><input id="mkImgTransp" type="range" value="0"><span class="val" id="mkImgTranspV">0</span></div>';
+  f.innerHTML='<label class="lb">이미지 투명도<small id="mkImgTranspWho"></small></label><div class="rangewrap"><input id="mkImgTransp" type="range" value="100"><span class="val" id="mkImgTranspV">100</span></div>';
   const after=$('mkImgRadius')&&$('mkImgRadius').closest('.field');
   if(after&&after.parentNode===controls) controls.insertBefore(f,after.nextSibling); else controls.appendChild(f);
-  enhanceRange('mkImgTransp','mkImgTranspV',{min:0,max:95,step:1,nudge:5});
+  /* 슬라이더는 100(그대로) → 낮을수록 투명. 저장 값(transp)은 '얼마나 투명한가' = 100 - 슬라이더 */
+  enhanceRange('mkImgTransp','mkImgTranspV',{min:5,max:100,step:1,nudge:5});
   const T=$('mkImgTransp'), who=$('mkImgTranspWho');
   const num=()=>document.querySelector('.stepper input[data-stepper-for="mkImgTransp"]');
   const setV=v=>{ T.value=String(v); const n=num(); if(n) n.value=String(T.value); const t=$('mkImgTranspV'); if(t) t.textContent=T.value; };
@@ -26784,14 +26791,14 @@ function init(){
       const t=target();
       who.textContent=t.kind==='sticker'?'· 고른 스티커':t.kind==='image'?'· 이 사진':'';
       const key=t.kind+':'+(t.obj&&t.obj.id||'');
-      if(key!==lastTarget||(document.activeElement!==T&&document.activeElement!==num())) setV(t.v);
+      if(key!==lastTarget||(document.activeElement!==T&&document.activeElement!==num())) setV(100-t.v);
       lastTarget=key;
     }catch(_){}
   }
   let undoArmed=true;
   T.addEventListener('pointerdown',()=>{ undoArmed=true; });
   T.addEventListener('input',()=>{
-    const v=Math.max(0,Math.min(95,Math.round(Number(T.value)||0)));
+    const v=Math.max(0,Math.min(95,100-Math.round(Number(T.value)||100)));
     const t=target();
     if(t.kind==='sticker'){ window.__stickers.setTransp(t.obj.id,v,undoArmed); undoArmed=false; }
     else if(t.kind==='image'){
