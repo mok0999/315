@@ -14828,7 +14828,7 @@ async function bake(text,inv,opt){
   const m=ctx.measureText('가나다힣');
   const asc=m.actualBoundingBoxAscent||st.fs*0.8, desc=m.actualBoundingBoxDescent||st.fs*0.1;
   const inkH=asc+desc, boxH=Math.round(inkH+st.padV*2), lh=Math.min(st.lh,boxH);
-  const r=Math.round(boxH*0.27);
+  const r=Math.max(2,Math.round(inkH*0.3));   /* 인스타 비율: 둥글기 ≈ 글자 높이의 30% */
   const bw=lines.map(l=>l.gl.length?Math.ceil(l.w+st.padX*2):0);
   /* 위아래 줄과 폭 차이가 둥글기보다 작으면 맞춰 준다(울퉁불퉁 방지) */
   for(let pass=0;pass<2;pass++) for(let i=1;i<bw.length;i++){
