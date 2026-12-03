@@ -14155,7 +14155,7 @@ try{
 #stickerLayer .st-rz{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;
   border:2px solid #fff;border-radius:50%;background:var(--accent);cursor:nwse-resize;
   pointer-events:auto;touch-action:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}
-#stickerLayer .sticker > canvas.st-crisp{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#stickerLayer .sticker > .st-live{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;line-height:normal}
 #stickerLayer .st-tbar{position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);display:flex;gap:4px;
   pointer-events:auto;line-height:1.2;white-space:nowrap;z-index:2}
 #stickerLayer .st-tbar button{border:0;border-radius:999px;padding:5px 10px;background:rgba(28,28,30,.88);color:#fff;
@@ -14738,7 +14738,7 @@ function boxStyle(inv){
     fg:inv?'#111111':'#FFFFFF', bg:inv?'#FFFFFF':'#111111',
     font:(cs&&cs.fontFamily)||'sans-serif', fs:fs,
     ls:-0.035*fs,                       /* 인스타처럼 자간을 살짝 좁힌다 */
-    lh:Math.round(fs*1.3), padX:Math.round(fs*0.42), padY:Math.round(fs*0.1), radius:Math.round(fs*0.34),
+    lh:fs*1.24, padX:Math.round(fs*0.5), padV:fs*0.34,  /* 줄 간격 · 좌우 여백 · 글자 위아래 여백 */
     maxW:Math.round(((document.getElementById('canvas')||{}).offsetWidth||440)*0.78)
   };
 }
@@ -14822,45 +14822,54 @@ async function bake(text,inv,opt){
   const R=(opt&&opt.R>0)?opt.R:3, cv=document.createElement('canvas'), ctx=cv.getContext('2d');
   const lines=layout(toGlyphs(text,st),st,ctx).filter((l,i,a)=>l.gl.length||(i>0&&i<a.length-1));
   if(!lines.length) lines.push({gl:[],w:0});
-  const r=st.radius, lh=st.lh, pY=st.padY;
-  /* 줄 상자 폭: 글 폭 + 좌우 여백. 위아래 줄과 폭 차이가 둥글기보다 작으면 맞춰 준다(울퉁불퉁 방지) */
+  /* 줄 상자 = 한글 글자 높이 + 위아래 같은 여백. 줄 간격이 상자보다 좁아서 상자끼리 겹쳐 붙고,
+     튀어나온 줄은 글자 위아래 여백이 똑같이 보인다 */
+  ctx.font=fontOf({},st);
+  const m=ctx.measureText('가나다힣');
+  const asc=m.actualBoundingBoxAscent||st.fs*0.8, desc=m.actualBoundingBoxDescent||st.fs*0.1;
+  const inkH=asc+desc, boxH=Math.round(inkH+st.padV*2), lh=Math.min(st.lh,boxH);
+  const r=Math.round(boxH*0.27);
   const bw=lines.map(l=>l.gl.length?Math.ceil(l.w+st.padX*2):0);
+  /* 위아래 줄과 폭 차이가 둥글기보다 작으면 맞춰 준다(울퉁불퉁 방지) */
   for(let pass=0;pass<2;pass++) for(let i=1;i<bw.length;i++){
-    if(bw[i]&&bw[i-1]&&Math.abs(bw[i]-bw[i-1])<r*2.2){ const m=Math.max(bw[i],bw[i-1]); bw[i]=bw[i-1]=m; }
+    if(bw[i]&&bw[i-1]&&Math.abs(bw[i]-bw[i-1])<r*2.2){ const mx=Math.max(bw[i],bw[i-1]); bw[i]=bw[i-1]=mx; }
   }
-  const W=Math.max(...bw,st.fs), H=lines.length*lh+pY*2;
+  const W=Math.max(...bw,st.fs), H=Math.ceil((lines.length-1)*lh+boxH);
   cv.width=Math.ceil(W*R); cv.height=Math.ceil(H*R); ctx.scale(R,R);
   const cx=W/2;
-  const top=i=>i===0?0:pY+i*lh, bot=i=>i===lines.length-1?H:pY+(i+1)*lh;
-  /* 빈 줄로 끊긴 덩어리마다 바깥 테두리 하나를 그린다 → 이음새 없이 매끈하게 */
+  const mid=k=>boxH/2+k*lh, top=k=>mid(k)-boxH/2, bot=k=>mid(k)+boxH/2;
+  /* 빈 줄로 끊긴 덩어리마다 바깥 테두리 하나를 그린다 → 이음새 없이 매끈하게.
+     넓은 줄이 시작·끝나는 높이는 그 넓은 줄 상자의 위·아래 끝 */
   ctx.fillStyle=st.bg;
+  const polys=[], marks=[];
   let i=0;
   while(i<lines.length){
     if(!bw[i]){ i++; continue; }
     let j=i; while(j+1<lines.length&&bw[j+1]) j++;
-    const L=[], Rr=[];
-    for(let k=i;k<=j;k++){
-      const xl=cx-bw[k]/2, xr=cx+bw[k]/2;
-      L.push([xl,top(k)],[xl,bot(k)]);
-      Rr.push([xr,top(k)],[xr,bot(k)]);
+    const xl=k=>cx-bw[k]/2, xr=k=>cx+bw[k]/2;
+    const pts=[[xl(i),top(i)]];
+    for(let k=i;k<j;k++){
+      if(bw[k+1]>bw[k]){ pts.push([xl(k),top(k+1)],[xl(k+1),top(k+1)]); }
+      else if(bw[k+1]<bw[k]){ pts.push([xl(k),bot(k)],[xl(k+1),bot(k)]); }
     }
-    const pts=L.concat(Rr.reverse());
-    /* 같은 직선 위의 점은 빼야 둥글기가 엉뚱한 곳에 생기지 않는다 */
-    const clean=pts.filter((p,k)=>{ const a=pts[(k-1+pts.length)%pts.length], b=pts[(k+1)%pts.length];
-      return !((Math.abs(a[0]-p[0])<0.01&&Math.abs(b[0]-p[0])<0.01)||(Math.abs(a[1]-p[1])<0.01&&Math.abs(b[1]-p[1])<0.01)); });
-    ctx.beginPath(); roundedPoly(ctx,clean,r); ctx.fill();
+    pts.push([xl(j),bot(j)],[xr(j),bot(j)]);
+    for(let k=j-1;k>=i;k--){
+      if(bw[k]>bw[k+1]){ pts.push([xr(k+1),bot(k)],[xr(k),bot(k)]); }
+      else if(bw[k]<bw[k+1]){ pts.push([xr(k+1),top(k+1)],[xr(k),top(k+1)]); }
+    }
+    pts.push([xr(i),top(i)]);
+    ctx.beginPath(); roundedPoly(ctx,pts,r); ctx.fill();
+    polys.push(pts);
     i=j+1;
   }
   /* 글자: 한글 잉크 가운데를 줄 상자 가운데에 */
   ctx.textBaseline='alphabetic';
-  ctx.font=fontOf({},st);
-  const m=ctx.measureText('가나다힣');
-  const asc=m.actualBoundingBoxAscent||st.fs*0.8, desc=m.actualBoundingBoxDescent||st.fs*0.1;
   const baseOff=(asc-desc)/2;
   lines.forEach((l,k)=>{
-    let x=cx-l.w/2; const y=pY+k*lh+lh/2+baseOff;
-    l.gl.forEach(g=>{ ctx.font=fontOf(g,st); ctx.fillStyle=g.col||st.fg; ctx.fillText(g.ch,x,y); x+=g.w; });
+    let x=cx-l.w/2; const y=mid(k)+baseOff;
+    l.gl.forEach(g=>{ ctx.font=fontOf(g,st); ctx.fillStyle=g.col||st.fg; ctx.fillText(g.ch,x,y); marks.push({x:x,y:y,ch:g.ch,col:g.col||st.fg,bold:g.bold,ital:g.ital}); x+=g.w; });
   });
+  if(opt&&opt.plan) return {w:W,h:H,r:r,polys:polys,marks:marks,st:st};
   if(opt&&opt.canvas) return {canvas:cv,w:W,h:H};
   return {src:cv.toDataURL('image/png'),w:W,h:H,nw:cv.width,nh:cv.height};
 }
@@ -14901,43 +14910,62 @@ window.__textSticker={
 };
 
 /* ---------- 미리보기 선명하게 ----------
-   저장용 그림은 3배 크기라 화면에서는 브라우저가 크게 줄여 보여 주는데, 이때 획 굵기가
-   들쭉날쭉해진다. 그래서 화면에는 '지금 보이는 크기 그대로' 다시 그린 캔버스를 위에 얹는다.
-   이 캔버스는 ctrl 클래스라 저장할 때는 기존 정리 루틴이 걷어 내고 3배 그림이 그대로 쓰인다. */
-const crispKey=new WeakMap();
-let crispBusy=false, crispAgain=false;
-async function refreshCrisp(){
-  if(crispBusy){ crispAgain=true; return; }
-  crispBusy=true;
+   저장용 그림(3배 PNG)을 화면에서 줄여 보이면 글씨가 뭉개진다. 그래서 화면에는 같은 자리·같은 글자
+   위치로 계산한 '벡터(SVG)'를 위에 얹는다 — 화면 배율·확대와 상관없이 브라우저 글씨 그대로 선명하다.
+   이 SVG 는 ctrl 클래스라 저장할 때는 기존 정리 루틴이 걷어 내고 PNG 가 그대로 쓰인다. */
+const NS='http://www.w3.org/2000/svg';
+const esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+function polyPath(pts,r){
+  const n=pts.length, f=v=>Math.round(v*100)/100;
+  const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let d='';
+  for(let i=0;i<n;i++){
+    const p=pts[i], a=pts[(i-1+n)%n], b=pts[(i+1)%n];
+    const rad=Math.min(r,len(p,a)/2,len(p,b)/2);
+    const ua=[(a[0]-p[0])/len(p,a),(a[1]-p[1])/len(p,a)], ub=[(b[0]-p[0])/len(p,b),(b[1]-p[1])/len(p,b)];
+    const p1=[p[0]+ua[0]*rad,p[1]+ua[1]*rad], p2=[p[0]+ub[0]*rad,p[1]+ub[1]*rad];
+    const cross=(p[0]-a[0])*(b[1]-p[1])-(p[1]-a[1])*(b[0]-p[0]);
+    d+=(i?'L':'M')+f(p1[0])+' '+f(p1[1])+'A'+f(rad)+' '+f(rad)+' 0 0 '+(cross>0?1:0)+' '+f(p2[0])+' '+f(p2[1]);
+  }
+  return d+'Z';
+}
+function svgFor(pl){
+  const st=pl.st;
+  let h='<svg xmlns="'+NS+'" viewBox="0 0 '+pl.w+' '+pl.h+'" preserveAspectRatio="none" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible">';
+  pl.polys.forEach(pts=>{ h+='<path fill="'+st.bg+'" d="'+polyPath(pts,pl.r)+'"/>'; });
+  h+='<g font-family="'+esc(st.font)+'" font-size="'+st.fs+'">';
+  pl.marks.forEach(m=>{ if(/\s/.test(m.ch)) return;
+    h+='<text x="'+(Math.round(m.x*100)/100)+'" y="'+(Math.round(m.y*100)/100)+'" fill="'+esc(m.col)+'" font-weight="'+(m.bold?700:500)+'"'+(m.ital?' font-style="italic"':'')+'>'+esc(m.ch)+'</text>'; });
+  return h+'</g></svg>';
+}
+const liveKey=new WeakMap();
+let liveBusy=false, liveAgain=false;
+async function refreshLive(){
+  if(liveBusy){ liveAgain=true; return; }
+  liveBusy=true;
   try{
-    const list=(state.stickers||[]).filter(s=>s&&s.kind==='text');
-    for(const s of list){
+    for(const s of (state.stickers||[]).filter(s=>s&&s.kind==='text')){
       const el=document.querySelector('#stickerLayer .sticker[data-sid="'+s.id+'"]'); if(!el) continue;
-      let cv=el.querySelector(':scope > canvas.st-crisp');
-      if(s.rot){ if(cv) cv.remove(); continue; }               /* 회전한 스티커는 구운 그림 그대로 */
-      const rect=el.getBoundingClientRect();
-      if(!rect.width||!el.offsetWidth||!s.tw) continue;
-      const dpr=window.devicePixelRatio||1;
-      const R=Math.max(0.5,Math.min(8,rect.width*dpr/s.tw));
-      const key=[s.text,s.inv?1:0,R.toFixed(3),s.tw].join('|');
-      if(cv&&crispKey.get(cv)===key) continue;
-      const r=await bake(s.text||'',!!s.inv,{R:R,canvas:true});
-      if(Math.abs(r.w-s.tw)>1){ if(cv) cv.remove(); continue; }  /* 글꼴이 달라져 크기가 어긋나면 얹지 않는다 */
-      if(!cv){ cv=document.createElement('canvas'); cv.className='st-crisp ctrl'; cv.setAttribute('aria-hidden','true'); el.insertBefore(cv,el.querySelector(':scope > .st-handles')); }
-      cv.width=r.canvas.width; cv.height=r.canvas.height;
-      cv.getContext('2d').drawImage(r.canvas,0,0);
-      crispKey.set(cv,key);
+      el.querySelectorAll(':scope > canvas.st-crisp').forEach(c=>c.remove());
+      let box=el.querySelector(':scope > .st-live');
+      if(s.rot){ if(box) box.remove(); continue; }              /* 회전한 스티커는 구운 그림 그대로 */
+      const key=[s.text,s.inv?1:0,s.tw].join('|');
+      if(box&&liveKey.get(box)===key) continue;
+      const pl=await bake(s.text||'',!!s.inv,{R:1,plan:true});
+      if(Math.abs(pl.w-s.tw)>1){ if(box) box.remove(); continue; }  /* 글꼴이 달라져 크기가 어긋나면 얹지 않는다 */
+      if(!box){ box=document.createElement('div'); box.className='st-live ctrl'; box.setAttribute('aria-hidden','true'); el.insertBefore(box,el.querySelector(':scope > .st-handles')); }
+      box.innerHTML=svgFor(pl);
+      liveKey.set(box,key);
     }
   }catch(_){}
-  crispBusy=false;
-  if(crispAgain){ crispAgain=false; setTimeout(refreshCrisp,0); }
+  liveBusy=false;
+  if(liveAgain){ liveAgain=false; setTimeout(refreshLive,0); }
 }
-let crispT=0;
-const queueCrisp=()=>{ clearTimeout(crispT); crispT=setTimeout(refreshCrisp,60); };
+let liveT=0;
+const queueLive=()=>{ clearTimeout(liveT); liveT=setTimeout(refreshLive,40); };
 const _rp=window.renderPreview;
-window.renderPreview=function(){ const r=_rp.apply(this,arguments); queueCrisp(); return r; };
-window.addEventListener('resize',queueCrisp);
-setTimeout(queueCrisp,1500);
+window.renderPreview=function(){ const r=_rp.apply(this,arguments); queueLive(); return r; };
+setTimeout(queueLive,1500);
 
 /* ---------- [추가] 가로채기 ---------- */
 function intercept(){
