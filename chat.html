@@ -1578,6 +1578,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <span class="fmt-grp" data-lb="( ) 안 색"><span class="fmt-pair"><button class="paren-fmt-btn" id="parenFmtBtn" onclick="toggleParenQuick()" title="괄호 ( ) 안 글자 자동 색칠 켜기/끄기">( )</button>
 <span class="swatch fmt-swatch paren-color-swatch" style="background:#8A8F98" title="괄호 안 글자 색 선택"><input id="parenColor" class="color-proxy" oninput="setParenColor(this.value)" type="text" value="#8A8F98" readonly inputmode="none" aria-label="괄호 안 글자 색 선택"/></span></span></span>
 <input hidden="" id="parenOn" onchange="setParen(this.checked)" type="checkbox"/>
+<span class="fmt-grp fmt-grp-tsticker" data-lb="스티커" data-fo="100"><button type="button" class="paren-fmt-btn tsticker-btn" id="textStickerBtn" onclick="toggleTextSticker()" aria-pressed="false" title="글 스티커 — 켜고 [추가]하면 글 블럭 대신 캔버스에 스티커로 붙어요"><svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 3.5h12a.5.5 0 0 1 .5.5v7.2l-5.3 5.3H4a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M16.5 11.2h-4.3a1 1 0 0 0-1 1v4.3"/><path d="M7 8h6M7 11h3" stroke-linecap="round"/></svg></button></span>
 <span class="fmt-grp" data-lb="글자 색"><span class="fmt-pair"><button class="cbtn" id="colorBtn" onclick="wrapColor()" title="선택한 글자 색 바꾸기">A</button>
 <span class="swatch fmt-swatch" style="background:#D14343" title="글자 색 선택"><input id="partialColor" class="color-proxy" oninput="setPartialColor(this.value)" type="text" value="#D14343" readonly inputmode="none" aria-label="글자 색 선택"/></span></span></span>
 <span class="fmt-grp fmt-grp-blur" data-lb="블러"><span class="fmt-pair"><button class="blurfmt" id="blurFmtBtn" onclick="applyBlurFmt()" title="선택한 글자 가리기"><svg aria-hidden="true" viewBox="0 0 18 14" width="16" height="13"><rect x="1.5" y="2.6" width="15" height="3.4" rx="0" fill="currentColor"/><rect x="1.5" y="8.4" width="10.5" height="3.4" rx="0" fill="currentColor" opacity=".45"/></svg></button>
@@ -14154,6 +14155,10 @@ try{
 #stickerLayer .st-rz{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;
   border:2px solid #fff;border-radius:50%;background:var(--accent);cursor:nwse-resize;
   pointer-events:auto;touch-action:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#stickerLayer .st-tbar{position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);display:flex;gap:4px;
+  pointer-events:auto;line-height:1.2;white-space:nowrap;z-index:2}
+#stickerLayer .st-tbar button{border:0;border-radius:999px;padding:5px 10px;background:rgba(28,28,30,.88);color:#fff;
+  font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #stickerLayer .st-angle{position:absolute;z-index:9;padding:3px 8px;border-radius:999px;
   background:rgba(28,28,30,.86);color:#fff;font-size:11px;font-weight:700;white-space:nowrap;
   pointer-events:none;transform:translate(-50%,-100%)}
@@ -14356,8 +14361,15 @@ function renderStickers(){
         h.className='st-handles ctrl';
         h.innerHTML='<button type="button" class="st-rot" title="드래그로 회전 \u00B7 두 번 누르면 0도로">\u21BB</button>'
           +'<button type="button" class="st-del" title="스티커 삭제">\u00D7</button>'
-          +'<span class="st-rz" title="드래그로 크기 조절"></span>';
+          +'<span class="st-rz" title="드래그로 크기 조절"></span>'
+          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-tedit">\u270E 고치기</button><button type="button" class="st-tinv">\u25D0 색 반전</button></span>':'');
         el.appendChild(h);
+        if(s.kind==='text'){
+          const tb=h.querySelector('.st-tbar');
+          ['pointerdown','touchstart','click'].forEach(ev=>tb.addEventListener(ev,e=>{ e.stopPropagation(); },{passive:ev==='touchstart'}));
+          h.querySelector('.st-tedit').addEventListener('click',e=>{ e.preventDefault(); if(window.__textSticker) window.__textSticker.edit(s.id); });
+          h.querySelector('.st-tinv').addEventListener('click',e=>{ e.preventDefault(); if(window.__textSticker) window.__textSticker.invert(s.id); });
+        }
         const del=h.querySelector('.st-del');
         if(del) del.addEventListener('click',ev=>{ ev.preventDefault(); ev.stopPropagation(); removeSticker(s.id); });
         bindResize(h.querySelector('.st-rz'),s.id);
@@ -14655,11 +14667,191 @@ window.__stickers={
   list:()=>state.stickers,
   select:id=>{ selId=id; renderStickers(); },
   rotate:(id,deg)=>{ const s=find(id); return s?applyRotation(s,deg):Promise.resolve(); },
-  render:()=>renderStickers()
+  render:()=>renderStickers(),
+  find:id=>find(id),
+  /* 글 스티커를 고치거나 색을 뒤집었을 때 — 가운데·회전은 그대로 두고 그림만 바꾼다 */
+  replace:(id,src,nw,nh,w0)=>{
+    const s=find(id); if(!s) return Promise.resolve();
+    const b=boxOf(s); const cx=s.x+b.w/2, cy=s.y+b.h/2;
+    s.src=src; s.nw=nw; s.nh=nh; s.w0=w0; setHidden(s,'srcRot','');
+    return bakeRotation(s).then(()=>{ const a=boxOf(s); s.w=a.w; s.x=cx-a.w/2; s.y=cy-a.h/2; commit(); });
+  }
 };
 try{ renderStickers(); }catch(_){}
 document.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ try{ renderStickers(); }catch(_){} },400); });
 
+})();
+</script>
+
+<style id="text-sticker-style">
+/* ===== 글 스티커 — 서식 줄 버튼 (글 탭에서만 보인다) ===== */
+.fmt-grp-tsticker .tsticker-btn svg{display:block;pointer-events:none}
+html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-top-grid>.fmt.fmt-v2>.fmt-grp-tsticker{order:5!important}
+html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-top-grid>.fmt.fmt-v2 button.tsticker-btn.on{background:var(--accent,#424448)!important;border-color:var(--accent,#424448)!important;color:#fff!important}
+</style>
+<script id="text-sticker-script">
+(function(){
+'use strict';
+/* =====================================================================
+   글 스티커 — 인스타 스토리 글 상자처럼 캔버스 위에 붙이는 글.
+   서식 줄의 스티커 버튼을 켜고 [추가]하면 글 블럭 대신 스티커로 붙는다.
+   글 상자는 그림(PNG)으로 구워 기존 사진 스티커와 똑같이 다룬다
+   → 이동·크기·회전·삭제·페이지·저장(아이폰 포함)이 사진 스티커와 같은 길을 탄다.
+   원문(s.text)과 색 반전(s.inv)을 같이 저장해 두었다가 고칠 때 다시 굽는다.
+   ===================================================================== */
+const T=(m)=>{ try{ if(typeof window.toast==='function') window.toast(m); }catch(_){} };
+let on=false;
+let editId='';
+const btn=()=>document.getElementById('textStickerBtn');
+const isTextTab=()=>{ try{ return state.composerType==='text'; }catch(_){ return false; } };
+
+function sync(){
+  const b=btn();
+  if(b){
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-pressed',on?'true':'false');
+    b.title=on?(editId?'글 스티커 고치는 중 — [추가]하면 바뀌어요 · 눌러서 끄기':'글 스티커 켜짐 — [추가]하면 스티커로 붙어요 · 눌러서 끄기')
+              :'글 스티커 — 켜고 [추가]하면 글 블럭 대신 캔버스에 스티커로 붙어요';
+  }
+  const show=isTextTab();
+  document.querySelectorAll('.fmt-grp-tsticker,.fmt-sep-tsticker').forEach(el=>{
+    if(show) el.style.removeProperty('display'); else el.style.setProperty('display','none','important');
+  });
+}
+window.toggleTextSticker=function(){
+  on=!on;
+  if(!on&&editId){ editId=''; try{ msgContent.value=''; }catch(_){} }
+  sync();
+  T(on?'글 스티커 켜짐 — [추가]하면 캔버스에 스티커로 붙어요':'글 스티커 꺼짐 — [추가]하면 글 블럭으로 들어가요');
+};
+
+/* ---------- 글 상자 굽기 ---------- */
+function boxStyle(inv){
+  const chat=document.getElementById('chat');
+  const cs=chat?getComputedStyle(chat):null;
+  const fs=(parseFloat(cs&&cs.fontSize)||14)*1.15;
+  return {
+    fg:inv?'#111111':'#FFFFFF', bg:inv?'#FFFFFF':'#111111',
+    font:(cs&&cs.fontFamily)||'sans-serif', fs:fs,
+    padY:Math.round(fs*0.55), padX:Math.round(fs*0.85), radius:Math.round(fs*0.7),
+    maxW:Math.round(((document.getElementById('canvas')||{}).offsetWidth||440)*0.78)
+  };
+}
+/* 글꼴 파일을 못 불러오는 등 html-to-image 가 안 될 때: 서식 없이 글자만 직접 그린다 */
+function drawPlain(text,st){
+  const R=3, cv=document.createElement('canvas'), ctx=cv.getContext('2d');
+  const font='500 '+st.fs+'px '+st.font;
+  ctx.font=font;
+  const maxText=st.maxW-st.padX*2, lines=[];
+  String(text).split('\n').forEach(par=>{
+    let cur='';
+    [...par].forEach(ch=>{ const t=cur+ch; if(cur&&ctx.measureText(t).width>maxText){ lines.push(cur); cur=ch; } else cur=t; });
+    lines.push(cur);
+  });
+  const lh=st.fs*1.45;
+  const tw=Math.max(...lines.map(l=>ctx.measureText(l).width),st.fs);
+  const W=Math.ceil(tw+st.padX*2), H=Math.ceil(lines.length*lh+st.padY*2);
+  cv.width=W*R; cv.height=H*R; ctx.scale(R,R);
+  ctx.fillStyle=st.bg;
+  const r=st.radius; ctx.beginPath();
+  ctx.moveTo(r,0); ctx.arcTo(W,0,W,H,r); ctx.arcTo(W,H,0,H,r); ctx.arcTo(0,H,0,0,r); ctx.arcTo(0,0,W,0,r); ctx.closePath(); ctx.fill();
+  ctx.fillStyle=st.fg; ctx.font=font; ctx.textAlign='center'; ctx.textBaseline='middle';
+  lines.forEach((l,i)=>ctx.fillText(l,W/2,st.padY+lh*i+lh/2));
+  return {src:cv.toDataURL('image/png'),w:W,h:H,nw:W*R,nh:H*R};
+}
+async function bake(text,inv){
+  const st=boxStyle(inv);
+  const plain=String(text).replace(/\*\*|~~|\+\+|==|%%|\[\/?[^\]]*\]/g,'');
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-20000px;top:0;pointer-events:none;z-index:-1';
+  const el=document.createElement('div');
+  el.style.cssText='display:inline-block;box-sizing:border-box;max-width:'+st.maxW+'px;padding:'+st.padY+'px '+st.padX+'px;'
+    +'border-radius:'+st.radius+'px;background:'+st.bg+';color:'+st.fg+';font-family:'+st.font+';font-size:'+st.fs+'px;'
+    +'font-weight:500;line-height:1.45;text-align:center;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere';
+  try{ el.innerHTML=(typeof window.fmtText==='function')?window.fmtText(text):''; }catch(_){ el.textContent=plain; }
+  if(!el.innerHTML) el.textContent=plain;
+  host.appendChild(el); document.body.appendChild(host);
+  try{
+    try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(_){}
+    const w=el.offsetWidth, h=el.offsetHeight;
+    const lib=(typeof __loadHtmlToImage==='function')?await __loadHtmlToImage():window.htmlToImage;
+    if(!lib||!w||!h) throw new Error('no html-to-image');
+    const opts={pixelRatio:3,width:w,height:h};
+    try{
+      const fam=(typeof __usedEmbedFamily==='function')?__usedEmbedFamily():'';
+      const full=(typeof __fontEmbedCache!=='undefined'&&__fontEmbedCache)?__fontEmbedCache:'';
+      const fe=(fam&&full&&typeof __filterFontEmbed==='function')?__filterFontEmbed(full,fam):'';
+      if(fe) opts.fontEmbedCSS=fe; else opts.skipFonts=true;
+    }catch(_){ opts.skipFonts=true; }
+    const src=await lib.toPng(el,opts);
+    return {src:src,w:w,h:h,nw:Math.round(w*3),nh:Math.round(h*3)};
+  }catch(_){
+    return drawPlain(plain,st);
+  }finally{ host.remove(); }
+}
+
+/* ---------- 붙이기 / 고치기 / 색 반전 ---------- */
+async function create(text){
+  const r=await bake(text,false);
+  const act=window.__photoStickerActions;
+  if(!act||typeof act.add!=='function'){ T('스티커 기능을 불러오지 못했어요'); return; }
+  await act.add(r.src,s=>{
+    const c=document.getElementById('canvas');
+    const cw=(c&&c.offsetWidth)||440, ch=(c&&c.offsetHeight)||620;
+    s.kind='text'; s.text=text; s.inv=false; s.round=false;
+    s.w=s.w0=r.w; s.tw=r.w; s.nw=r.nw; s.nh=r.nh;
+    s.x=Math.round((cw-r.w)/2); s.y=Math.round(ch*0.4-r.h/2);
+  });
+}
+async function rebake(id,text,inv){
+  const api=window.__stickers; const s=api&&api.find(id); if(!s) return;
+  const r=await bake(text,inv);
+  const k=(s.tw>0)?(s.w0/s.tw):1;
+  s.text=text; s.inv=!!inv; s.tw=r.w;
+  await api.replace(id,r.src,r.nw,r.nh,r.w*k);
+}
+window.__textSticker={
+  edit(id){
+    const s=window.__stickers&&window.__stickers.find(id); if(!s) return;
+    try{ if(typeof setMsgType==='function') window.setMsgType('text'); }catch(_){}
+    editId=id; on=true;
+    try{ msgContent.value=s.text||''; msgContent.focus(); }catch(_){}
+    sync();
+    T('글 스티커를 고치는 중이에요 — 글을 바꾸고 [추가]를 누르면 바뀌어요');
+  },
+  invert(id){
+    const s=window.__stickers&&window.__stickers.find(id); if(!s) return;
+    rebake(id,s.text||'',!s.inv);
+  }
+};
+
+/* ---------- [추가] 가로채기 ---------- */
+function intercept(){
+  if(!on||!isTextTab()) return false;
+  try{ if(typeof composerEditId!=='undefined'&&composerEditId) return false; }catch(_){}
+  const text=String(msgContent.value||'');
+  if(!text.trim()){ alert('스티커로 붙일 글을 입력해 주세요.'); return true; }
+  msgContent.value='';
+  const id=editId;
+  if(id&&window.__stickers&&window.__stickers.find(id)){
+    editId='';
+    rebake(id,text,!!window.__stickers.find(id).inv).then(()=>T('글 스티커를 고쳤어요'));
+  }else{
+    editId='';
+    create(text);
+  }
+  sync();
+  return true;
+}
+const _add=window.addMessage;
+window.addMessage=function(){ if(intercept()) return; return _add.apply(this,arguments); };
+const _addText=window.addTextBlock;
+if(typeof _addText==='function') window.addTextBlock=function(){ if(intercept()) return; return _addText.apply(this,arguments); };
+const _setType=window.setMsgType;
+if(typeof _setType==='function') window.setMsgType=function(){ const r=_setType.apply(this,arguments); if(!isTextTab()&&editId) editId=''; sync(); return r; };
+sync();
+document.addEventListener('DOMContentLoaded',()=>setTimeout(sync,300));
+setTimeout(sync,1200);
 })();
 </script>
 
@@ -27414,6 +27606,8 @@ body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="60"]{order:60}
 body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="70"]{order:70}
 body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="80"]{order:80}
 body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="90"]{order:90}
+body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="95"]{order:95}
+body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="100"]{order:100}
 body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="110"]{order:110}
 body:not(.mobile-ui) .composer-card .fmt.fmt-v2>[data-fo="120"]{order:120}
 /* 버튼 공통 */
