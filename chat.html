@@ -14725,7 +14725,10 @@ window.toggleTextSticker=function(){
   T(on?'글 스티커 켜짐 — [추가]하면 캔버스에 스티커로 붙어요':'글 스티커 꺼짐 — [추가]하면 글 블럭으로 들어가요');
 };
 
-/* ---------- 글 상자 굽기 ---------- */
+/* ---------- 글 상자 굽기 ----------
+   인스타 스토리처럼 '줄마다' 글 길이에 딱 맞는 둥근 상자를 그리고,
+   줄과 줄이 만나는 곳은 오목하게 이어 붙인다. 캔버스에 직접 그리므로
+   화면에 불러온 글꼴을 그대로 쓰고(잘림·글꼴 바뀜 없음), 굵게·기울임·글자 색은 살린다. */
 function boxStyle(inv){
   const chat=document.getElementById('chat');
   const cs=chat?getComputedStyle(chat):null;
@@ -14733,61 +14736,125 @@ function boxStyle(inv){
   return {
     fg:inv?'#111111':'#FFFFFF', bg:inv?'#FFFFFF':'#111111',
     font:(cs&&cs.fontFamily)||'sans-serif', fs:fs,
-    padY:Math.round(fs*0.55), padX:Math.round(fs*0.85), radius:Math.round(fs*0.7),
+    ls:-0.035*fs,                       /* 인스타처럼 자간을 살짝 좁힌다 */
+    lh:Math.round(fs*1.3), padX:Math.round(fs*0.42), padY:Math.round(fs*0.1), radius:Math.round(fs*0.34),
     maxW:Math.round(((document.getElementById('canvas')||{}).offsetWidth||440)*0.78)
   };
 }
-/* 글꼴 파일을 못 불러오는 등 html-to-image 가 안 될 때: 서식 없이 글자만 직접 그린다 */
-function drawPlain(text,st){
-  const R=3, cv=document.createElement('canvas'), ctx=cv.getContext('2d');
-  const font='500 '+st.fs+'px '+st.font;
-  ctx.font=font;
-  const maxText=st.maxW-st.padX*2, lines=[];
-  String(text).split('\n').forEach(par=>{
-    let cur='';
-    [...par].forEach(ch=>{ const t=cur+ch; if(cur&&ctx.measureText(t).width>maxText){ lines.push(cur); cur=ch; } else cur=t; });
-    lines.push(cur);
+/* 서식 글 → 글자 하나하나에 모양(굵게·기울임·색)을 붙인 목록 */
+function toGlyphs(text,st){
+  const probe=document.createElement('div');
+  probe.style.cssText='position:fixed;left:-20000px;top:0;color:rgb(1, 2, 3);white-space:pre-wrap;font-family:'+st.font+';font-size:'+st.fs+'px';
+  try{ probe.innerHTML=(typeof window.fmtText==='function')?window.fmtText(text):''; }catch(_){ probe.textContent=text; }
+  if(!probe.textContent) probe.textContent=text;
+  document.body.appendChild(probe);
+  const out=[];
+  const walk=node=>{
+    if(node.nodeType===3){
+      const cs=getComputedStyle(node.parentElement||probe);
+      const col=cs.color==='rgb(1, 2, 3)'?'':cs.color;
+      const bold=(parseInt(cs.fontWeight,10)||400)>=600;
+      const ital=cs.fontStyle==='italic';
+      for(const ch of node.nodeValue) out.push({ch:ch,col:col,bold:bold,ital:ital});
+      return;
+    }
+    if(node.nodeType!==1) return;
+    if(node.tagName==='BR'){ out.push({ch:'\n'}); return; }
+    node.childNodes.forEach(walk);
+  };
+  probe.childNodes.forEach(walk);
+  probe.remove();
+  return out;
+}
+function fontOf(g,st){ return (g.ital?'italic ':'')+(g.bold?'700 ':'500 ')+st.fs+'px '+st.font; }
+function layout(glyphs,st,ctx){
+  const cache=new Map();
+  const wOf=g=>{ const k=(g.bold?'b':'')+(g.ital?'i':'')+g.ch; if(cache.has(k)) return cache.get(k); ctx.font=fontOf(g,st); const w=ctx.measureText(g.ch).width+st.ls; cache.set(k,w); return w; };
+  const maxText=st.maxW-st.padX*2;
+  const lines=[]; let cur=[], curW=0, lastSp=-1;
+  const push=()=>{
+    while(cur.length&&/\s/.test(cur[cur.length-1].ch)) cur.pop();
+    while(cur.length&&/\s/.test(cur[0].ch)) cur.shift();
+    lines.push(cur); cur=[]; curW=0; lastSp=-1;
+  };
+  glyphs.forEach(g=>{
+    if(g.ch==='\n'){ push(); return; }
+    const w=wOf(g);
+    if(cur.length&&curW+w>maxText&&!/\s/.test(g.ch)){
+      if(lastSp>0){ const rest=cur.slice(lastSp+1); cur=cur.slice(0,lastSp); push(); rest.forEach(x=>{ cur.push(x); curW+=wOf(x); }); }
+      else push();
+    }
+    if(/\s/.test(g.ch)) lastSp=cur.length;
+    cur.push(g); curW+=w;
   });
-  const lh=st.fs*1.45;
-  const tw=Math.max(...lines.map(l=>ctx.measureText(l).width),st.fs);
-  const W=Math.ceil(tw+st.padX*2), H=Math.ceil(lines.length*lh+st.padY*2);
-  cv.width=W*R; cv.height=H*R; ctx.scale(R,R);
-  ctx.fillStyle=st.bg;
-  const r=st.radius; ctx.beginPath();
-  ctx.moveTo(r,0); ctx.arcTo(W,0,W,H,r); ctx.arcTo(W,H,0,H,r); ctx.arcTo(0,H,0,0,r); ctx.arcTo(0,0,W,0,r); ctx.closePath(); ctx.fill();
-  ctx.fillStyle=st.fg; ctx.font=font; ctx.textAlign='center'; ctx.textBaseline='middle';
-  lines.forEach((l,i)=>ctx.fillText(l,W/2,st.padY+lh*i+lh/2));
-  return {src:cv.toDataURL('image/png'),w:W,h:H,nw:W*R,nh:H*R};
+  push();
+  /* 글자마다 폭 + 자간으로 그린다 (마지막 글자 뒤 자간은 빼고 잰다) */
+  return lines.map(line=>{
+    const gl=line.map(g=>({ch:g.ch,col:g.col,bold:g.bold,ital:g.ital,w:wOf(g)}));
+    const w=gl.reduce((a,g)=>a+g.w,0)-(gl.length?st.ls:0);
+    return {gl:gl,w:w};
+  });
+}
+/* 직각 다각형의 모든 꼭짓점을 r 만큼 둥글게 — 볼록한 곳도 오목한 곳도 한 번에 */
+function roundedPoly(ctx,pts,r){
+  const n=pts.length; if(n<3) return;
+  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const m0=mid(pts[n-1],pts[0]);
+  ctx.moveTo(m0[0],m0[1]);
+  for(let i=0;i<n;i++){
+    const p=pts[i], prev=pts[(i-1+n)%n], next=pts[(i+1)%n];
+    const rad=Math.min(r,len(p,prev)/2,len(p,next)/2);
+    ctx.arcTo(p[0],p[1],next[0],next[1],rad);
+  }
+  ctx.closePath();
 }
 async function bake(text,inv){
   const st=boxStyle(inv);
-  const plain=String(text).replace(/\*\*|~~|\+\+|==|%%|\[\/?[^\]]*\]/g,'');
-  const host=document.createElement('div');
-  host.style.cssText='position:fixed;left:-20000px;top:0;pointer-events:none;z-index:-1';
-  const el=document.createElement('div');
-  el.style.cssText='display:inline-block;box-sizing:border-box;max-width:'+st.maxW+'px;padding:'+st.padY+'px '+st.padX+'px;'
-    +'border-radius:'+st.radius+'px;background:'+st.bg+';color:'+st.fg+';font-family:'+st.font+';font-size:'+st.fs+'px;'
-    +'font-weight:500;line-height:1.45;text-align:center;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere';
-  try{ el.innerHTML=(typeof window.fmtText==='function')?window.fmtText(text):''; }catch(_){ el.textContent=plain; }
-  if(!el.innerHTML) el.textContent=plain;
-  host.appendChild(el); document.body.appendChild(host);
-  try{
-    try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(_){}
-    const w=el.offsetWidth, h=el.offsetHeight;
-    const lib=(typeof __loadHtmlToImage==='function')?await __loadHtmlToImage():window.htmlToImage;
-    if(!lib||!w||!h) throw new Error('no html-to-image');
-    const opts={pixelRatio:3,width:w,height:h};
-    try{
-      const fam=(typeof __usedEmbedFamily==='function')?__usedEmbedFamily():'';
-      const full=(typeof __fontEmbedCache!=='undefined'&&__fontEmbedCache)?__fontEmbedCache:'';
-      const fe=(fam&&full&&typeof __filterFontEmbed==='function')?__filterFontEmbed(full,fam):'';
-      if(fe) opts.fontEmbedCSS=fe; else opts.skipFonts=true;
-    }catch(_){ opts.skipFonts=true; }
-    const src=await lib.toPng(el,opts);
-    return {src:src,w:w,h:h,nw:Math.round(w*3),nh:Math.round(h*3)};
-  }catch(_){
-    return drawPlain(plain,st);
-  }finally{ host.remove(); }
+  try{ if(document.fonts){ await Promise.all([document.fonts.load('500 '+st.fs+'px '+st.font,'가A'),document.fonts.load('700 '+st.fs+'px '+st.font,'가A')]); await document.fonts.ready; } }catch(_){}
+  const R=3, cv=document.createElement('canvas'), ctx=cv.getContext('2d');
+  const lines=layout(toGlyphs(text,st),st,ctx).filter((l,i,a)=>l.gl.length||(i>0&&i<a.length-1));
+  if(!lines.length) lines.push({gl:[],w:0});
+  const r=st.radius, lh=st.lh, pY=st.padY;
+  /* 줄 상자 폭: 글 폭 + 좌우 여백. 위아래 줄과 폭 차이가 둥글기보다 작으면 맞춰 준다(울퉁불퉁 방지) */
+  const bw=lines.map(l=>l.gl.length?Math.ceil(l.w+st.padX*2):0);
+  for(let pass=0;pass<2;pass++) for(let i=1;i<bw.length;i++){
+    if(bw[i]&&bw[i-1]&&Math.abs(bw[i]-bw[i-1])<r*2.2){ const m=Math.max(bw[i],bw[i-1]); bw[i]=bw[i-1]=m; }
+  }
+  const W=Math.max(...bw,st.fs), H=lines.length*lh+pY*2;
+  cv.width=Math.ceil(W*R); cv.height=Math.ceil(H*R); ctx.scale(R,R);
+  const cx=W/2;
+  const top=i=>i===0?0:pY+i*lh, bot=i=>i===lines.length-1?H:pY+(i+1)*lh;
+  /* 빈 줄로 끊긴 덩어리마다 바깥 테두리 하나를 그린다 → 이음새 없이 매끈하게 */
+  ctx.fillStyle=st.bg;
+  let i=0;
+  while(i<lines.length){
+    if(!bw[i]){ i++; continue; }
+    let j=i; while(j+1<lines.length&&bw[j+1]) j++;
+    const L=[], Rr=[];
+    for(let k=i;k<=j;k++){
+      const xl=cx-bw[k]/2, xr=cx+bw[k]/2;
+      L.push([xl,top(k)],[xl,bot(k)]);
+      Rr.push([xr,top(k)],[xr,bot(k)]);
+    }
+    const pts=L.concat(Rr.reverse());
+    /* 같은 직선 위의 점은 빼야 둥글기가 엉뚱한 곳에 생기지 않는다 */
+    const clean=pts.filter((p,k)=>{ const a=pts[(k-1+pts.length)%pts.length], b=pts[(k+1)%pts.length];
+      return !((Math.abs(a[0]-p[0])<0.01&&Math.abs(b[0]-p[0])<0.01)||(Math.abs(a[1]-p[1])<0.01&&Math.abs(b[1]-p[1])<0.01)); });
+    ctx.beginPath(); roundedPoly(ctx,clean,r); ctx.fill();
+    i=j+1;
+  }
+  /* 글자: 한글 잉크 가운데를 줄 상자 가운데에 */
+  ctx.textBaseline='alphabetic';
+  ctx.font=fontOf({},st);
+  const m=ctx.measureText('가나다힣');
+  const asc=m.actualBoundingBoxAscent||st.fs*0.8, desc=m.actualBoundingBoxDescent||st.fs*0.1;
+  const baseOff=(asc-desc)/2;
+  lines.forEach((l,k)=>{
+    let x=cx-l.w/2; const y=pY+k*lh+lh/2+baseOff;
+    l.gl.forEach(g=>{ ctx.font=fontOf(g,st); ctx.fillStyle=g.col||st.fg; ctx.fillText(g.ch,x,y); x+=g.w; });
+  });
+  return {src:cv.toDataURL('image/png'),w:W,h:H,nw:cv.width,nh:cv.height};
 }
 
 /* ---------- 붙이기 / 고치기 / 색 반전 ---------- */
