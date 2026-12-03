@@ -14736,7 +14736,7 @@ function boxStyle(inv){
   return {
     fg:inv?'#111111':'#FFFFFF', bg:inv?'#FFFFFF':'#111111',
     font:(cs&&cs.fontFamily)||'sans-serif', fs:fs,
-    lh:Math.round(fs*1.5), padX:Math.round(fs*0.6), radius:Math.round(fs*0.5),
+    lh:Math.round(fs*1.34), padX:Math.round(fs*0.55), padY:Math.round(fs*0.3), radius:Math.round(fs*0.42),
     maxW:Math.round(((document.getElementById('canvas')||{}).offsetWidth||440)*0.78)
   };
 }
@@ -14806,11 +14806,11 @@ async function bake(text,inv){
   const bw=lines.map(l=>l.segs.length?Math.ceil(l.w+st.padX*2):0);
   for(let i=1;i<bw.length;i++){ if(bw[i]&&bw[i-1]&&Math.abs(bw[i]-bw[i-1])<r*4){ const m=Math.max(bw[i],bw[i-1]); bw[i]=bw[i-1]=m; } }
   for(let i=bw.length-2;i>=0;i--){ if(bw[i]&&bw[i+1]&&Math.abs(bw[i]-bw[i+1])<r*4){ const m=Math.max(bw[i],bw[i+1]); bw[i]=bw[i+1]=m; } }
-  const W=Math.max(...bw,st.fs), H=lines.length*lh;
+  const pY=st.padY, W=Math.max(...bw,st.fs), H=lines.length*lh+pY*2;
   cv.width=Math.ceil(W*R); cv.height=Math.ceil(H*R); ctx.scale(R,R);
   const cx=W/2;
   ctx.fillStyle=st.bg;
-  const box=i=>({x0:cx-bw[i]/2,x1:cx+bw[i]/2,y0:i*lh,y1:(i+1)*lh});
+  const box=i=>({x0:cx-bw[i]/2,x1:cx+bw[i]/2,y0:i?pY+i*lh:0,y1:(i===lines.length-1)?H:pY+(i+1)*lh});
   const rr=(x0,y0,x1,y1,tl,tr,br,bl)=>{ ctx.beginPath(); ctx.moveTo(x0+tl,y0); ctx.lineTo(x1-tr,y0); ctx.arcTo(x1,y0,x1,y0+tr,tr); ctx.lineTo(x1,y1-br); ctx.arcTo(x1,y1,x1-br,y1,br); ctx.lineTo(x0+bl,y1); ctx.arcTo(x0,y1,x0,y1-bl,bl); ctx.lineTo(x0,y0+tl); ctx.arcTo(x0,y0,x0+tl,y0,tl); ctx.closePath(); ctx.fill(); };
   lines.forEach((l,i)=>{
     if(!bw[i]) return;
@@ -14827,7 +14827,7 @@ async function bake(text,inv){
   });
   ctx.textBaseline='middle';
   lines.forEach((l,i)=>{
-    let x=cx-l.w/2; const y=i*lh+lh/2;
+    let x=cx-l.w/2; const y=pY+i*lh+lh/2;
     l.segs.forEach(sg=>{ ctx.font=fontOf(sg,st); ctx.fillStyle=sg.col||st.fg; ctx.fillText(sg.t,x,y); x+=sg.w; });
   });
   return {src:cv.toDataURL('image/png'),w:W,h:H,nw:cv.width,nh:cv.height};
