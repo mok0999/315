@@ -14171,6 +14171,7 @@ try{
   pointer-events:auto;line-height:1.2;white-space:nowrap;z-index:2}
 #stickerLayer .st-tbar button,#stHandleHost .st-tbar button{border:0;border-radius:999px;padding:5px 10px;background:rgba(28,28,30,.88);color:#fff;
   font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#stickerLayer .st-tbar .st-tfont,#stHandleHost .st-tbar .st-tfont{padding:5px 8px;font-size:10px;letter-spacing:-.02em}
 #stickerLayer .st-angle{position:absolute;z-index:9;padding:3px 8px;border-radius:999px;
   background:rgba(28,28,30,.86);color:#fff;font-size:11px;font-weight:700;white-space:nowrap;
   pointer-events:none;transform:translate(-50%,-100%)}
@@ -14413,7 +14414,7 @@ function renderStickers(){
         h.innerHTML='<button type="button" class="st-rot" title="드래그로 회전 \u00B7 두 번 누르면 0도로">\u21BB</button>'
           +'<button type="button" class="st-del" title="스티커 삭제">\u00D7</button>'
           +'<span class="st-rz" title="드래그로 크기 조절"></span>'
-          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-tedit">\u270E 수정</button><button type="button" class="st-tinv">\u25D0 색 반전</button></span>'
+          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-tedit">\u270E 수정</button><button type="button" class="st-tinv">\u25D0 색 반전</button><button type="button" class="st-tfont" title="글꼴" aria-label="글꼴">Aa</button></span>'
                           :'<span class="st-tbar"><button type="button" class="st-pedit">\u270E 수정</button></span>');
         box.appendChild(h);
         if(s.kind!=='text'){
@@ -14426,6 +14427,8 @@ function renderStickers(){
           ['pointerdown','touchstart','click'].forEach(ev=>tb.addEventListener(ev,e=>{ e.stopPropagation(); },{passive:ev==='touchstart'}));
           h.querySelector('.st-tedit').addEventListener('click',e=>{ e.preventDefault(); if(window.__textSticker) window.__textSticker.edit(s.id); });
           h.querySelector('.st-tinv').addEventListener('click',e=>{ e.preventDefault(); if(window.__textSticker) window.__textSticker.invert(s.id); });
+          const fb=h.querySelector('.st-tfont');
+          fb.addEventListener('click',e=>{ e.preventDefault(); if(window.__textSticker&&window.__textSticker.pickFont) window.__textSticker.pickFont(s.id,fb); });
         }
         const del=h.querySelector('.st-del');
         if(del) del.addEventListener('click',ev=>{ ev.preventDefault(); ev.stopPropagation(); removeSticker(s.id); });
@@ -14808,6 +14811,11 @@ document.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ try{ renderS
 .fmt-grp-tsticker .tsticker-btn svg{display:block;pointer-events:none}
 html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-top-grid>.fmt.fmt-v2>.fmt-grp-tsticker{order:5!important}
 html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-top-grid>.fmt.fmt-v2 button.tsticker-btn.on{background:var(--accent,#424448)!important;border-color:var(--accent,#424448)!important;color:#fff!important}
+.ts-font-pop{position:fixed;z-index:2147483000;min-width:170px;max-height:300px;overflow:auto;padding:5px;border-radius:12px;
+  background:var(--card,#fff);color:var(--ink,#222);border:1px solid var(--line,#ddd);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ts-font-pop button{display:block;width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:8px 10px;border-radius:8px;font-size:14px;cursor:pointer}
+.ts-font-pop button:hover{background:rgba(0,0,0,.06)}
+.ts-font-pop button[aria-selected="true"]{font-weight:700;background:rgba(0,0,0,.05)}
 </style>
 <script id="text-sticker-script">
 (function(){
@@ -14849,13 +14857,15 @@ window.toggleTextSticker=function(){
    인스타 스토리처럼 '줄마다' 글 길이에 딱 맞는 둥근 상자를 그리고,
    줄과 줄이 만나는 곳은 오목하게 이어 붙인다. 캔버스에 직접 그리므로
    화면에 불러온 글꼴을 그대로 쓰고(잘림·글꼴 바뀜 없음), 굵게·기울임·글자 색은 살린다. */
-function boxStyle(inv){
+/* 글 스티커 기본 글꼴은 본문 글꼴과 상관없이 프리텐다드 (스티커마다 따로 고를 수 있다) */
+const TS_FONT="'Pretendard',-apple-system,'Malgun Gothic',sans-serif";
+function boxStyle(inv,font){
   const chat=document.getElementById('chat');
   const cs=chat?getComputedStyle(chat):null;
   const fs=(parseFloat(cs&&cs.fontSize)||14)*1.15;
   return {
     fg:inv?'#111111':'#FFFFFF', bg:inv?'#FFFFFF':'#111111',
-    font:(cs&&cs.fontFamily)||'sans-serif', fs:fs,
+    font:font||TS_FONT, fs:fs,
     ls:-0.035*fs,                       /* 인스타처럼 자간을 살짝 좁힌다 */
     lh:fs*1.24, padX:Math.round(fs*0.5), padV:fs*0.34,  /* 줄 간격 · 좌우 여백 · 글자 위아래 여백 */
     maxW:Math.round(((document.getElementById('canvas')||{}).offsetWidth||440)*0.78)
@@ -14930,7 +14940,15 @@ function roundedPoly(ctx,pts,r){
   ctx.closePath();
 }
 async function bake(text,inv,opt){
-  const st=boxStyle(inv);
+  const st=boxStyle(inv,opt&&opt.font);
+  /* 고른 글꼴의 웹폰트 파일(CSS)을 먼저 붙여 둔다 — 본문에서 안 쓰는 글꼴이어도 받아지게 */
+  try{
+    const fam=(typeof __selectedWebFont==='function')?__selectedWebFont(st.font):null;
+    if(fam&&typeof __ensureFontStylesheet==='function'){
+      const p=__ensureFontStylesheet(fam);
+      await ((typeof __withTimeout==='function')?__withTimeout(p,8000):p);
+    }
+  }catch(_){}
   /* 한글 웹글꼴은 글자 묶음(unicode-range)별로 따로 받아진다. 스티커에 쓰는 글자를 전부
      미리 받아 두지 않으면, 아직 안 받은 글자만 다른 글꼴로 그려져 글씨가 뒤죽박죽이 된다. */
   try{ if(document.fonts){
@@ -14995,22 +15013,23 @@ async function bake(text,inv,opt){
 
 /* ---------- 붙이기 / 수정 / 색 반전 ---------- */
 async function create(text){
-  const r=await bake(text,false);
+  const r=await bake(text,false,{font:TS_FONT});
   const act=window.__photoStickerActions;
   if(!act||typeof act.add!=='function'){ T('스티커 기능을 불러오지 못했어요'); return; }
   await act.add(r.src,s=>{
     const c=document.getElementById('canvas');
     const cw=(c&&c.offsetWidth)||440, ch=(c&&c.offsetHeight)||620;
-    s.kind='text'; s.text=text; s.inv=false; s.round=false;
+    s.kind='text'; s.text=text; s.inv=false; s.round=false; s.font=TS_FONT;
     s.w=s.w0=r.w; s.tw=r.w; s.nw=r.nw; s.nh=r.nh;
     s.x=Math.round((cw-r.w)/2); s.y=Math.round(ch*0.4-r.h/2);
   });
 }
-async function rebake(id,text,inv){
+async function rebake(id,text,inv,font){
   const api=window.__stickers; const s=api&&api.find(id); if(!s) return;
-  const r=await bake(text,inv);
+  const f=font||s.font||TS_FONT;
+  const r=await bake(text,inv,{font:f});
   const k=(s.tw>0)?(s.w0/s.tw):1;
-  s.text=text; s.inv=!!inv; s.tw=r.w;
+  s.text=text; s.inv=!!inv; s.font=f; s.tw=r.w;
   await api.replace(id,r.src,r.nw,r.nh,r.w*k);
 }
 window.__textSticker={
@@ -15025,8 +15044,41 @@ window.__textSticker={
   invert(id){
     const s=window.__stickers&&window.__stickers.find(id); if(!s) return;
     rebake(id,s.text||'',!s.inv);
-  }
+  },
+  pickFont(id,anchor){ openFontPick(id,anchor); }
 };
+
+/* ---------- 글꼴 고르기: 본문 글꼴 목록(#fontSel)과 같은 목록을 작은 창으로 ---------- */
+let fontPop=null, fontPopId='';
+function closeFontPick(){ if(fontPop){ fontPop.remove(); fontPop=null; } fontPopId=''; }
+function openFontPick(id,anchor){
+  const s=window.__stickers&&window.__stickers.find(id); if(!s) return;
+  if(fontPop&&fontPopId===id){ closeFontPick(); return; }
+  closeFontPick();
+  const src=document.getElementById('fontSel');
+  const opts=src?[...src.options].map(o=>({v:o.value,t:o.text})):[{v:TS_FONT,t:'프리텐다드'}];
+  const cur=s.font||TS_FONT;
+  const p=document.createElement('div'); p.className='ts-font-pop'; p.id='tsFontPop'; p.setAttribute('role','listbox');
+  p.innerHTML=opts.map(o=>'<button type="button" role="option" aria-selected="'+(o.v===cur)+'" data-v="'+o.v.replace(/"/g,'&quot;')+'" style="font-family:'+o.v.replace(/"/g,'&quot;')+'">'
+    +(o.v===cur?'\u2713 ':'')+o.t.replace(/</g,'&lt;')+'</button>').join('');
+  document.body.appendChild(p); fontPop=p; fontPopId=id;
+  ['pointerdown','touchstart'].forEach(ev=>p.addEventListener(ev,e=>e.stopPropagation(),{passive:true}));
+  p.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-v]'); if(!b) return;
+    const v=b.getAttribute('data-v'); closeFontPick();
+    const st=window.__stickers&&window.__stickers.find(id); if(!st||v===(st.font||TS_FONT)) return;
+    try{ pushUndo('글 스티커 글꼴'); }catch(_){}
+    rebake(id,st.text||'',!!st.inv,v);
+  });
+  /* 버튼 바로 아래(공간이 없으면 위)에 */
+  const r=anchor.getBoundingClientRect(), pw=p.offsetWidth, ph=p.offsetHeight;
+  let x=r.left, y=r.bottom+6;
+  if(y+ph>innerHeight-8) y=Math.max(8,r.top-ph-6);
+  x=Math.max(8,Math.min(innerWidth-pw-8,x));
+  p.style.left=Math.round(x)+'px'; p.style.top=Math.round(y)+'px';
+}
+document.addEventListener('pointerdown',e=>{ if(fontPop&&!(e.target.closest&&(e.target.closest('#tsFontPop')||e.target.closest('.st-tfont')))) closeFontPick(); },true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeFontPick(); });
 
 /* ---------- 미리보기 선명하게 ----------
    저장용 그림(3배 PNG)을 화면에서 줄여 보이면 글씨가 뭉개진다. 그래서 화면에는 같은 자리·같은 글자
@@ -15068,9 +15120,9 @@ async function refreshLive(){
       el.querySelectorAll(':scope > canvas.st-crisp').forEach(c=>c.remove());
       let box=el.querySelector(':scope > .st-live');
       if(s.rot){ if(box) box.remove(); continue; }              /* 회전한 스티커는 구운 그림 그대로 */
-      const key=[s.text,s.inv?1:0,s.tw].join('|');
+      const key=[s.text,s.inv?1:0,s.tw,s.font||''].join('|');
       if(box&&liveKey.get(box)===key) continue;
-      const pl=await bake(s.text||'',!!s.inv,{R:1,plan:true});
+      const pl=await bake(s.text||'',!!s.inv,{R:1,plan:true,font:s.font||TS_FONT});
       if(Math.abs(pl.w-s.tw)>1){ if(box) box.remove(); continue; }  /* 글꼴이 달라져 크기가 어긋나면 얹지 않는다 */
       if(!box){ box=document.createElement('div'); box.className='st-live ctrl'; box.setAttribute('aria-hidden','true'); el.insertBefore(box,el.querySelector(':scope > .st-handles')); }
       box.innerHTML=svgFor(pl);
