@@ -1751,7 +1751,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div>
 <div class="field-help" style="margin-top:10px">투명 배경을 켜면 그라데이션은 적용되지 않아요. 배경 이미지가 있으면 이미지가 그 위에 덮여요.</div>
 </div></div>
-</div></div><div class="flat-tool-section" id="backgroundImageSection"><div class="flat-tool-title"><strong>배경 이미지</strong></div><div class="flat-tool-body"><div class="field"><label class="lb">이미지 불러오기</label><div class="bg-image-load-row"><label class="btn sm bg-upload-btn">↑ 파일<input accept="image/*" hidden="" id="bgImgFile" onchange="onBackgroundImageFile(event)" type="file"/></label><input id="bgImgUrl" onchange="loadBackgroundImageUrl()" onkeydown="if(event.key==='Enter'){event.preventDefault();loadBackgroundImageUrl();}" placeholder="이미지 URL · 붙여넣고 Enter" type="text"/><button class="btn sm danger-ghost" onclick="clearBackgroundImage()" type="button">지우기</button></div><div class="bg-image-preview" id="bgImgPreviewWrap" style="display:none"><img alt="배경 이미지 미리보기" id="bgImgPreview"/><span>배경 이미지 적용 중</span></div></div><div class="colorgrid bg-image-controls"><div class="field"><label class="lb">이미지 크기</label><div class="rangewrap"><input id="bgImgSize" max="600" min="40" oninput="setBackgroundImageValue('size',this.value)" step="1" type="range" value="100"/><span class="val" id="bgImgSizeV">100%</span></div></div><div class="field"><label class="lb">회전</label><div class="rangewrap"><input id="bgImgRotation" max="360" min="0" oninput="setBackgroundImageValue('rotation',this.value)" step="1" type="range" value="0"/><span class="val" id="bgImgRotationV">0°</span></div></div><div class="field"><label class="lb">가로 위치</label><div class="rangewrap"><input id="bgImgX" max="800" min="-800" oninput="setBackgroundImageValue('x',this.value)" step="1" type="range" value="50"/><span class="val" id="bgImgXV">50%</span></div></div><div class="field"><label class="lb">세로 위치</label><div class="rangewrap"><input id="bgImgY" max="800" min="-800" oninput="setBackgroundImageValue('y',this.value)" step="1" type="range" value="50"/><span class="val" id="bgImgYV">50%</span></div></div><div class="field"><label class="lb">블러 농도</label><div class="rangewrap"><input id="bgImgBlur" max="30" min="0" oninput="setBackgroundImageValue('blur',this.value)" step="1" type="range" value="0"/><span class="val" id="bgImgBlurV">0px</span></div></div><div class="field bg-overlay-field" style="grid-column:1/-1;margin-bottom:0"><label class="lb">오버레이</label><div class="overlay-row"><div class="colorrow overlay-colorrow" data-color="bgOverlay"></div><div class="rangewrap overlay-opacity"><input id="bgOverlayOpacity" max="100" min="0" oninput="setBackgroundImageValue('overlayOpacity',this.value)" step="1" type="range" value="0"/><span class="val" id="bgOverlayOpacityV">0%</span></div></div></div></div></div></div></div></section><section class="tool-panel" id="panel-font"><div class="tool-panel-head"><div><strong>텍스트·간격</strong></div></div><div class="tool-panel-body" tabindex="0"><div class="flat-tool-section" id="accText">
+</div></div><div class="flat-tool-section" id="backgroundImageSection"><div class="flat-tool-title"><strong>배경 이미지</strong></div><div class="flat-tool-body"><div class="field"><label class="lb">이미지 불러오기</label><div class="bg-image-load-row"><label class="btn sm bg-upload-btn">↑ 파일<input accept="image/*" hidden="" id="bgImgFile" onchange="onBackgroundImageFile(event)" type="file"/></label><input id="bgImgUrl" onchange="loadBackgroundImageUrl()" onkeydown="if(event.key==='Enter'){event.preventDefault();loadBackgroundImageUrl();}" placeholder="이미지 URL · 붙여넣고 Enter" type="text"/><button class="btn sm danger-ghost" onclick="clearBackgroundImage()" type="button">지우기</button></div><div class="bg-image-preview" id="bgImgPreviewWrap" style="display:none"><img alt="배경 이미지 미리보기" id="bgImgPreview"/><span>배경 이미지 적용 중</span></div></div><div class="colorgrid bg-image-controls"><div class="field"><label class="lb">이미지 크기</label><div class="rangewrap"><input id="bgImgSize" max="600" min="40" oninput="setBackgroundImageValue('size',this.value)" step="1" type="range" value="100"/><span class="val" id="bgImgSizeV">100%</span></div></div><div class="field"><label class="lb">회전</label><div class="rangewrap"><input id="bgImgRotation" max="360" min="0" oninput="setBackgroundImageValue('rotation',this.value)" step="1" type="range" value="0"/><span class="val" id="bgImgRotationV">0°</span></div></div><div class="field"><label class="lb">가로 위치</label><div class="rangewrap"><input id="bgImgX" max="800" min="-800" oninput="setBackgroundImageValue('x',this.value)" step="1" type="range" value="50"/><span class="val" id="bgImgXV">50%</span></div></div><div class="field"><label class="lb">세로 위치</label><div class="rangewrap"><input id="bgImgY" max="800" min="-800" oninput="setBackgroundImageValue('y',this.value)" step="1" type="range" value="50"/><span class="val" id="bgImgYV">50%</span></div></div><div class="field"><label class="lb">블러 농도</label><div class="rangewrap"><input id="bgImgBlur" max="30" min="0" oninput="setBackgroundImageValue('blur',this.value)" step="1" type="range" value="0"/><span class="val" id="bgImgBlurV">0px</span></div></div><div class="field bg-overlay-field" style="grid-column:1/-1;margin-bottom:0"><label class="lb">오버레이</label><div class="overlay-row"><div class="colorrow overlay-colorrow" data-color="bgOverlay"></div><div class="rangewrap overlay-opacity"><input id="bgOverlayOpacity" max="100" min="0" oninput="setBackgroundImageValue('overlayOpacity',this.value)" step="1" type="range" value="0"/><span class="val" id="bgOverlayOpacityV">0%</span></div></div><div class="field ov-grad-field" style="margin-top:12px;margin-bottom:0"><div class="toggle"><div class="t-lb">그라데이션<span>오버레이를 한쪽으로 옅어지게 깔아요</span></div><label class="sw"><input id="ovGradOn" onchange="setOverlayGrad('on',this.checked)" type="checkbox"/><span class="track"></span></label></div><div id="ovGradPanel"><div class="gp-inner"><div class="ov-grad-preview" id="ovGradPreview" aria-hidden="true"></div><div class="toggle" style="margin-bottom:12px"><div class="t-lb">끝은 투명하게<span>끄면 아래 끝 색으로 이어져요</span></div><label class="sw"><input id="ovGradFade" onchange="setOverlayGrad('fade',this.checked)" type="checkbox" checked/><span class="track"></span></label></div><div class="field ov-grad-to" id="ovGradToField" style="margin-bottom:12px"><label class="lb">끝 색</label><div class="colorrow" data-color="bgOverlay2"></div></div><div class="field" style="margin-bottom:10px"><label class="lb">방향</label><div class="grad-dirs" id="ovGradDirs"><button data-ang="315" onclick="setOverlayGrad('angle',315)" title="왼쪽 위 → 오른쪽 아래" type="button">↖</button><button data-ang="0" onclick="setOverlayGrad('angle',0)" title="아래 → 위" type="button">↑</button><button data-ang="45" onclick="setOverlayGrad('angle',45)" title="왼쪽 아래 → 오른쪽 위" type="button">↗</button><button data-ang="270" onclick="setOverlayGrad('angle',270)" title="오른쪽 → 왼쪽" type="button">←</button><button class="gd-mid" disabled type="button">·</button><button data-ang="90" onclick="setOverlayGrad('angle',90)" title="왼쪽 → 오른쪽" type="button">→</button><button data-ang="225" onclick="setOverlayGrad('angle',225)" title="오른쪽 위 → 왼쪽 아래" type="button">↙</button><button data-ang="180" onclick="setOverlayGrad('angle',180)" title="위 → 아래" type="button">↓</button><button data-ang="135" onclick="setOverlayGrad('angle',135)" title="오른쪽 아래 → 왼쪽 위" type="button">↘</button></div></div><div class="field" style="margin:0"><label class="lb">각도 미세 조정</label><div class="rangewrap"><input id="ovGradAngle" max="360" min="0" oninput="setOverlayGrad('angle',this.value)" step="1" type="range" value="180"/><span class="val" id="ovGradAngleV">180°</span></div></div></div></div></div></div></div></div></div></div></section><section class="tool-panel" id="panel-font"><div class="tool-panel-head"><div><strong>텍스트·간격</strong></div></div><div class="tool-panel-body" tabindex="0"><div class="flat-tool-section" id="accText">
 <div class="flat-tool-title"><strong>글꼴 · 텍스트</strong></div>
 <div class="flat-tool-body">
 <div class="field">
@@ -9724,6 +9724,7 @@ stage.addEventListener('touchend',e=>{
         blur:Number(B.blur)||0, rotation:Number(B.rotation)||0,
         overlayColor:(state.colors&&state.colors.bgOverlay)||'#000000',
         overlayOpacity:(Number(B.overlayOpacity)||0)/100,
+        overlayGrad:(typeof window.__overlayGradSpec==='function')?window.__overlayGradSpec():null,
         w:width, h:height
       };
       bgLayer.style.setProperty('visibility','hidden','important');
@@ -9825,6 +9826,15 @@ stage.addEventListener('touchend',e=>{
       ctx.save();
       ctx.globalAlpha=Math.max(0,Math.min(1,bg.overlayOpacity));
       ctx.fillStyle=bg.overlayColor;
+      const og=bg.overlayGrad;
+      if(og&&og.on){
+        /* CSS linear-gradient 와 같은 각도·길이로 */
+        const th=(Number(og.angle)||0)*Math.PI/180, dx=Math.sin(th), dy=-Math.cos(th);
+        const L=Math.abs(layerW*dx)+Math.abs(layerH*dy), cx=layerW/2, cy=layerH/2;
+        const gr=ctx.createLinearGradient(cx-dx*L/2,cy-dy*L/2,cx+dx*L/2,cy+dy*L/2);
+        gr.addColorStop(0,og.from); gr.addColorStop(1,og.to);
+        ctx.fillStyle=gr;
+      }
       ctx.fillRect(0,0,layerW,layerH);
       ctx.restore();
     }
@@ -13768,6 +13778,95 @@ setTimeout(reportFontState,900);
 })();
 </script>
 
+<style id="ov-grad-styles">
+/* ===== 배경 이미지 오버레이 그라데이션 — 토글을 켜면 샥 펼쳐진다 ===== */
+#ovGradPanel{display:grid;grid-template-rows:0fr;opacity:0;margin-top:0;
+  transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1),opacity .22s ease,margin-top .3s ease}
+#ovGradPanel>.gp-inner{overflow:hidden;min-height:0}
+#ovGradPanel.open{grid-template-rows:1fr;opacity:1;margin-top:12px}
+#ovGradPanel:not(.open) .gp-inner *{pointer-events:none}
+.ov-grad-preview{height:40px;border-radius:10px;border:1px solid var(--line,#E2E2E6);margin-bottom:12px;
+  background-color:#fff;background-image:linear-gradient(45deg,#e7e7ea 25%,transparent 25%,transparent 75%,#e7e7ea 75%),linear-gradient(45deg,#e7e7ea 25%,transparent 25%,transparent 75%,#e7e7ea 75%);
+  background-size:12px 12px;background-position:0 0,6px 6px;position:relative;overflow:hidden}
+.ov-grad-preview::after{content:'';position:absolute;inset:0;background:var(--ovg,transparent)}
+#ovGradToField{transition:opacity .2s}
+#ovGradToField.off{opacity:.4;pointer-events:none}
+</style>
+<script id="ov-grad-script">
+(function(){
+'use strict';
+/* state.backgroundImage.overlayGrad = {on, angle, fade}
+   · 시작 색 = 기존 오버레이 색(bgOverlay), 끝 색 = bgOverlay2 또는 투명
+   · 전체 진하기는 기존 오버레이 투명도 슬라이더 그대로 */
+const $=id=>document.getElementById(id);
+const G=()=>{ const B=state.backgroundImage||(state.backgroundImage={}); const g=B.overlayGrad;
+  if(!g||typeof g!=='object') B.overlayGrad={on:false,angle:180,fade:true};
+  return B.overlayGrad; };
+if(!state.colors.bgOverlay2) state.colors.bgOverlay2='#000000';
+const hexA=(hex,a)=>{ const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||'').trim()); if(!m) return 'rgba(0,0,0,'+a+')';
+  const n=parseInt(m[1],16); return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'; };
+function spec(){
+  const B=state.backgroundImage||{}, g=B.overlayGrad;
+  if(!g||!g.on) return null;
+  const from=state.colors.bgOverlay||'#000000';
+  const to=g.fade!==false?hexA(from,0):(state.colors.bgOverlay2||'#000000');
+  return {on:true,angle:Number(g.angle)||0,from:from,to:to};
+}
+window.__overlayGradSpec=spec;
+function apply(){
+  const ov=$('canvasBgOverlay'); if(!ov) return;
+  const sp=spec();
+  ov.style.background=sp?('linear-gradient('+sp.angle+'deg,'+sp.from+','+sp.to+')'):(state.colors.bgOverlay||'#000000');
+  const pv=$('ovGradPreview');
+  if(pv){ const s2=sp||{angle:Number(G().angle)||180,from:state.colors.bgOverlay||'#000000',to:G().fade!==false?hexA(state.colors.bgOverlay||'#000000',0):state.colors.bgOverlay2};
+    pv.style.setProperty('--ovg','linear-gradient('+(s2.angle)+'deg,'+s2.from+','+s2.to+')'); }
+}
+function sync(){
+  const g=G();
+  const on=$('ovGradOn'); if(on) on.checked=!!g.on;
+  const pn=$('ovGradPanel'); if(pn) pn.classList.toggle('open',!!g.on);
+  const fd=$('ovGradFade'); if(fd) fd.checked=g.fade!==false;
+  const tf=$('ovGradToField'); if(tf) tf.classList.toggle('off',g.fade!==false);
+  const a=$('ovGradAngle'); if(a&&document.activeElement!==a) a.value=g.angle;
+  const av=$('ovGradAngleV'); if(av) av.textContent=Math.round(g.angle)+'°';
+  const n=document.querySelector('.stepper input[data-stepper-for="ovGradAngle"]'); if(n&&document.activeElement!==n) n.value=Math.round(g.angle);
+  const d=$('ovGradDirs'); if(d) d.querySelectorAll('[data-ang]').forEach(b=>b.classList.toggle('on',Math.round(g.angle)===Number(b.dataset.ang)));
+  apply();
+}
+let undoT=0;
+window.setOverlayGrad=function(k,v){
+  const g=G();
+  if(!undoT){ try{ pushUndo('오버레이 그라데이션'); }catch(_){} }
+  clearTimeout(undoT); undoT=setTimeout(()=>{ undoT=0; },600);
+  if(k==='on') g.on=!!v;
+  else if(k==='fade') g.fade=!!v;
+  else if(k==='angle') g.angle=((Math.round(Number(v)||0)%360)+360)%360;
+  /* 그라데이션을 켰는데 오버레이가 0% 면 보이지 않으니 알맞게 올려 준다 */
+  if(k==='on'&&v&&!(Number(state.backgroundImage.overlayOpacity)>0)){
+    state.backgroundImage.overlayOpacity=60;
+    try{ if(typeof syncBackgroundImageControls==='function') syncBackgroundImageControls(); }catch(_){}
+    const r=$('bgOverlayOpacity'); if(r) r.value=60; const rv=$('bgOverlayOpacityV'); if(rv) rv.textContent='60%';
+    const rn=document.querySelector('.stepper input[data-stepper-for="bgOverlayOpacity"]'); if(rn) rn.value=60;
+  }
+  sync();
+  try{ if(typeof renderPreview==='function') renderPreview(); else if(typeof applyBackgroundLayers==='function') applyBackgroundLayers(); }catch(_){}
+};
+function hook(name){ const prev=window[name]; if(typeof prev!=='function') return;
+  window[name]=function(){ const r=prev.apply(this,arguments); try{ apply(); }catch(_){} return r; }; }
+function init(){
+  const row=document.querySelector('.colorrow[data-color="bgOverlay2"]');
+  if(row&&!row.children.length&&typeof buildColorRow==='function') buildColorRow(row);
+  try{ if(typeof enhanceRange==='function') enhanceRange('ovGradAngle','ovGradAngleV',{min:0,max:360,step:1,nudge:5,suffix:'°'}); }catch(_){}
+  hook('applyBackgroundLayers'); hook('applyCanvas'); hook('renderPreview');
+  const _sync=window.syncControlsFromState;
+  if(typeof _sync==='function') window.syncControlsFromState=function(){ const r=_sync.apply(this,arguments); try{ sync(); }catch(_){} return r; };
+  const _after=window.afterColor;
+  if(typeof _after==='function') window.afterColor=function(key){ const r=_after.apply(this,arguments); if(key==='bgOverlay'||key==='bgOverlay2'){ try{ apply(); }catch(_){} } return r; };
+  sync();
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+})();
+</script>
 <style id="grad-styles">
 /* ===== 배경 그라데이션 설정 — 토글에 따라 접히는 아코디언 ===== */
 #gradPanel{display:grid;grid-template-rows:0fr;opacity:0;margin-top:0;
