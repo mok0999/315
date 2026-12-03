@@ -14374,8 +14374,8 @@ function renderStickers(){
         h.innerHTML='<button type="button" class="st-rot" title="드래그로 회전 \u00B7 두 번 누르면 0도로">\u21BB</button>'
           +'<button type="button" class="st-del" title="스티커 삭제">\u00D7</button>'
           +'<span class="st-rz" title="드래그로 크기 조절"></span>'
-          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-tedit">\u270E 고치기</button><button type="button" class="st-tinv">\u25D0 색 반전</button></span>'
-                          :'<span class="st-tbar"><button type="button" class="st-pedit">\u270E 고치기</button></span>');
+          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-tedit">\u270E 수정</button><button type="button" class="st-tinv">\u25D0 색 반전</button></span>'
+                          :'<span class="st-tbar"><button type="button" class="st-pedit">\u270E 수정</button></span>');
         el.appendChild(h);
         if(s.kind!=='text'){
           const tb=h.querySelector('.st-tbar');
@@ -14698,13 +14698,13 @@ window.renderPreview=function(){
 });
 
 /* ---------- 초기화 ---------- */
-/* ---------- 사진 스티커 고치기: 투명도만 있는 작은 창 ---------- */
+/* ---------- 사진 스티커 수정: 투명도만 있는 작은 창 ---------- */
 let editPop=null, editId='';
 function closeStickerEdit(){ if(editPop){ editPop.remove(); editPop=null; } editId=''; }
 function placeEditPop(anchor){
   if(!editPop||!anchor) return;
   const r=anchor.getBoundingClientRect(), pw=editPop.offsetWidth||236, ph=editPop.offsetHeight||86, vw=innerWidth, vh=innerHeight;
-  let x=r.left+r.width/2-pw/2, y=r.bottom+44;              /* 고치기 버튼 아래 */
+  let x=r.left+r.width/2-pw/2, y=r.bottom+44;              /* 수정 버튼 아래 */
   if(y+ph>vh-8) y=Math.max(8,r.top-ph-12);
   x=Math.max(8,Math.min(vw-pw-8,x));
   editPop.style.left=Math.round(x)+'px'; editPop.style.top=Math.round(y)+'px';
@@ -14790,7 +14790,7 @@ function sync(){
   if(b){
     b.classList.toggle('on',on);
     b.setAttribute('aria-pressed',on?'true':'false');
-    b.title=on?(editId?'글 스티커 고치는 중 — [추가]하면 바뀌어요 · 눌러서 끄기':'글 스티커 켜짐 — [추가]하면 스티커로 붙어요 · 눌러서 끄기')
+    b.title=on?(editId?'글 스티커 수정 중 — [추가]하면 바뀌어요 · 눌러서 끄기':'글 스티커 켜짐 — [추가]하면 스티커로 붙어요 · 눌러서 끄기')
               :'글 스티커 — 켜고 [추가]하면 글 블럭 대신 캔버스에 스티커로 붙어요';
   }
   const show=isTextTab();
@@ -14953,7 +14953,7 @@ async function bake(text,inv,opt){
   return {src:cv.toDataURL('image/png'),w:W,h:H,nw:cv.width,nh:cv.height};
 }
 
-/* ---------- 붙이기 / 고치기 / 색 반전 ---------- */
+/* ---------- 붙이기 / 수정 / 색 반전 ---------- */
 async function create(text){
   const r=await bake(text,false);
   const act=window.__photoStickerActions;
@@ -14980,7 +14980,7 @@ window.__textSticker={
     editId=id; on=true;
     try{ msgContent.value=s.text||''; msgContent.focus(); }catch(_){}
     sync();
-    T('글 스티커를 고치는 중이에요 — 글을 바꾸고 [추가]를 누르면 바뀌어요');
+    T('글 스티커 수정 중이에요 — 글을 바꾸고 [추가]를 누르면 바뀌어요');
   },
   invert(id){
     const s=window.__stickers&&window.__stickers.find(id); if(!s) return;
@@ -15056,7 +15056,7 @@ function intercept(){
   const id=editId;
   if(id&&window.__stickers&&window.__stickers.find(id)){
     editId='';
-    rebake(id,text,!!window.__stickers.find(id).inv).then(()=>T('글 스티커를 고쳤어요'));
+    rebake(id,text,!!window.__stickers.find(id).inv).then(()=>T('글 스티커를 수정했어요'));
   }else{
     editId='';
     create(text);
