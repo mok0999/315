@@ -14736,7 +14736,7 @@ function boxStyle(inv){
   return {
     fg:inv?'#111111':'#FFFFFF', bg:inv?'#FFFFFF':'#111111',
     font:(cs&&cs.fontFamily)||'sans-serif', fs:fs,
-    lh:Math.round(fs*1.34), padX:Math.round(fs*0.55), padY:Math.round(fs*0.3), radius:Math.round(fs*0.42),
+    lh:Math.round(fs*1.6), padX:Math.round(fs*0.6), padY:0, radius:Math.round(fs*0.45),
     maxW:Math.round(((document.getElementById('canvas')||{}).offsetWidth||440)*0.78)
   };
 }
@@ -14825,9 +14825,14 @@ async function bake(text,inv){
     if(up>bw[i]+0.5){ fillet(b.x0,b.y0,b.x0-r,b.y0+r,P*1.5,P*2,false); fillet(b.x1,b.y0,b.x1+r,b.y0+r,P*1.5,P,true); }
     if(dn>bw[i]+0.5){ fillet(b.x0,b.y1,b.x0-r,b.y1-r,P*0.5,0,true); fillet(b.x1,b.y1,b.x1+r,b.y1-r,P*0.5,P,false); }
   });
-  ctx.textBaseline='middle';
+  /* 글자 잉크(실제로 칠해지는 부분)가 줄 상자 한가운데 오도록 기준선을 잡는다 */
+  ctx.textBaseline='alphabetic';
+  ctx.font=fontOf({},st);
+  const m=ctx.measureText('가나다힣');
+  const asc=m.actualBoundingBoxAscent||st.fs*0.8, desc=m.actualBoundingBoxDescent||st.fs*0.2;
+  const baseOff=(asc-desc)/2;
   lines.forEach((l,i)=>{
-    let x=cx-l.w/2; const y=pY+i*lh+lh/2;
+    let x=cx-l.w/2; const y=pY+i*lh+lh/2+baseOff;
     l.segs.forEach(sg=>{ ctx.font=fontOf(sg,st); ctx.fillStyle=sg.col||st.fg; ctx.fillText(sg.t,x,y); x+=sg.w; });
   });
   return {src:cv.toDataURL('image/png'),w:W,h:H,nw:cv.width,nh:cv.height};
