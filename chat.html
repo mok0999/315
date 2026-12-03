@@ -14156,6 +14156,7 @@ try{
   border:2px solid #fff;border-radius:50%;background:var(--accent);cursor:nwse-resize;
   pointer-events:auto;touch-action:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #stickerLayer .sticker > .st-live{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;line-height:normal}
+#stickerLayer .sticker > img,#stickerLayer .sticker > .st-live{opacity:var(--st-op,1)}
 #stickerLayer .st-tbar{position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);display:flex;gap:4px;
   pointer-events:auto;line-height:1.2;white-space:nowrap;z-index:2}
 #stickerLayer .st-tbar button{border:0;border-radius:999px;padding:5px 10px;background:rgba(28,28,30,.88);color:#fff;
@@ -14347,6 +14348,9 @@ function renderStickers(){
     if(img&&img.getAttribute('src')!==src) img.src=src;
     /* 회전본에는 라운드가 이미 그려져 있으므로 CSS 라운드는 0 도일 때만 */
     if(img) img.style.borderRadius=(s.round!==false&&!s.rot)?'10px':'0';
+    /* 투명도(0=그대로 ~ 95) — img 자체에 걸어야 아이폰 저장 경로도 읽는다 */
+    const tp=Math.max(0,Math.min(95,Number(s.transp)||0));
+    el.style.setProperty('--st-op',String(1-tp/100));
     el.style.transform='none';
     el.style.left=Math.round(s.x)+'px';
     el.style.top=Math.round(s.y)+'px';
@@ -14670,6 +14674,8 @@ window.__stickers={
   rotate:(id,deg)=>{ const s=find(id); return s?applyRotation(s,deg):Promise.resolve(); },
   render:()=>renderStickers(),
   find:id=>find(id),
+  selected:()=>selId,
+  setTransp:(id,v,undo)=>{ const s=find(id); if(!s) return; const t=Math.max(0,Math.min(95,Math.round(Number(v)||0))); if((Number(s.transp)||0)===t) return; if(undo){ try{ pushUndo('스티커 투명도'); }catch(_){} } if(t) s.transp=t; else delete s.transp; commit(); },
   /* 글 스티커를 고치거나 색을 뒤집었을 때 — 가운데·회전은 그대로 두고 그림만 바꾼다 */
   replace:(id,src,nw,nh,w0)=>{
     const s=find(id); if(!s) return Promise.resolve();
@@ -26729,6 +26735,115 @@ html.mk #photoEditMenu label.mk-hide{display:none!important}
   sync();
 })();
 </script>
+<style id="moko-photo-opacity-style">
+/* 모바일: 사진 탭에서는 서식 줄(형광펜·글자색·인용구·블러)을 숨긴다 */
+html body.mobile-ui #mDock#mDock#mDock .composer-card.img-mode .composer-top-grid>.fmt,
+html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-card.img-mode .composer-top-grid>.fmt.fmt-v2{display:none!important}
+#mkImgTranspField .lb small{font-weight:600;opacity:.65;margin-left:4px}
+</style>
+<script id="moko-photo-opacity">
+(function(){
+'use strict';
+/* =====================================================================
+   사진 투명도 — 사진 탭 세부설정에 [이미지 투명도] (0 = 그대로, 95 까지)
+   · 스티커를 골라 둔 상태면 → 그 스티커
+   · 사진 블럭을 고치는 중이면 → 그 사진
+   · 아니면 → 다음에 넣을 사진·사진 스티커
+   투명도는 <img> 자체에 걸어서 아이폰 저장(이미지 직접 그리기) 경로도 그대로 읽는다.
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+const comp=()=>document.querySelector('.composer-card');
+/* 사진 탭 표시 (모바일 서식 줄 숨김용) */
+const syncMode=()=>{ const c=comp(); if(c) c.classList.toggle('img-mode',(state&&state.composerType)==='image'); };
+const _setType=window.setMsgType;
+if(typeof _setType==='function') window.setMsgType=function(){ const r=_setType.apply(this,arguments); syncMode(); return r; };
+syncMode();
+
+function init(){
+  const body=$('msgImgBody'), controls=body&&body.querySelector('.msg-img-controls');
+  if(!body||!controls||typeof enhanceRange!=='function'){ return; }
+  if($('mkImgTransp')) return;
+  const f=document.createElement('div'); f.className='field'; f.id='mkImgTranspField';
+  f.innerHTML='<label class="lb">이미지 투명도<small id="mkImgTranspWho"></small></label><div class="rangewrap"><input id="mkImgTransp" type="range" value="0"><span class="val" id="mkImgTranspV">0</span></div>';
+  const after=$('mkImgRadius')&&$('mkImgRadius').closest('.field');
+  if(after&&after.parentNode===controls) controls.insertBefore(f,after.nextSibling); else controls.appendChild(f);
+  enhanceRange('mkImgTransp','mkImgTranspV',{min:0,max:95,step:1,nudge:5});
+  const T=$('mkImgTransp'), who=$('mkImgTranspWho');
+  const num=()=>document.querySelector('.stepper input[data-stepper-for="mkImgTransp"]');
+  const setV=v=>{ T.value=String(v); const n=num(); if(n) n.value=String(T.value); const t=$('mkImgTranspV'); if(t) t.textContent=T.value; };
+  let draft=0, lastTarget='';
+  const live=()=>{ try{ return liveImageMsg(); }catch(_){ return null; } };
+  const selSticker=()=>{ const api=window.__stickers; const id=api&&api.selected&&api.selected(); const s=id&&api.find(id); return (s&&s.kind!=='text')?s:null; };
+  function target(){
+    const s=selSticker(); if(s) return {kind:'sticker',obj:s,v:Number(s.transp)||0};
+    const m=live(); if(m) return {kind:'image',obj:m,v:Number(m.imgTransp)||0};
+    return {kind:'draft',obj:null,v:draft};
+  }
+  function sync(){
+    try{
+      const t=target();
+      who.textContent=t.kind==='sticker'?'· 고른 스티커':t.kind==='image'?'· 이 사진':'';
+      const key=t.kind+':'+(t.obj&&t.obj.id||'');
+      if(key!==lastTarget||(document.activeElement!==T&&document.activeElement!==num())) setV(t.v);
+      lastTarget=key;
+    }catch(_){}
+  }
+  let undoArmed=true;
+  T.addEventListener('pointerdown',()=>{ undoArmed=true; });
+  T.addEventListener('input',()=>{
+    const v=Math.max(0,Math.min(95,Math.round(Number(T.value)||0)));
+    const t=target();
+    if(t.kind==='sticker'){ window.__stickers.setTransp(t.obj.id,v,undoArmed); undoArmed=false; }
+    else if(t.kind==='image'){
+      if((Number(t.obj.imgTransp)||0)===v) return;
+      if(undoArmed){ try{ pushUndo('사진 투명도'); }catch(_){} undoArmed=false; }
+      if(v) t.obj.imgTransp=v; else delete t.obj.imgTransp;
+      renderPreview();
+    }else draft=v;
+  });
+  T.addEventListener('change',()=>{ undoArmed=true; });
+
+  /* 사진 블럭: <img> 에 opacity */
+  const oldHTML=window.msgImgHTML;
+  window.msgImgHTML=function(m){
+    let h=oldHTML.apply(this,arguments);
+    const tp=Math.max(0,Math.min(95,Number(m&&m.imgTransp)||0));
+    if(!h||!tp) return h;
+    const a=String(Math.round((1-tp/100)*1000)/1000);
+    return /<img\b[^>]*\sstyle="/.test(h)?h.replace(/(<img\b[^>]*\sstyle=")/,'$1opacity:'+a+';'):h.replace('<img ','<img style="opacity:'+a+'" ');
+  };
+  /* 새로 넣는 사진 블럭 */
+  const oldAdd=window.addImage;
+  if(typeof oldAdd==='function') window.addImage=function(){
+    const ids=new Set(state.messages.map(m=>m.id)), v=draft;
+    const r=oldAdd.apply(this,arguments);
+    const m=state.messages.find(x=>!ids.has(x.id)&&x.type==='image');
+    if(m&&v){ m.imgTransp=v; renderPreview(); }
+    return r;
+  };
+  /* 새로 붙이는 사진 스티커 (글 스티커는 제외) */
+  const act=window.__photoStickerActions;
+  if(act&&typeof act.add==='function'){
+    const oldStick=act.add;
+    act.add=function(src,before){
+      const v=draft;
+      return oldStick.call(this,src,s=>{ if(v) s.transp=v; if(before) before(s); if(s.kind==='text') delete s.transp; });
+    };
+  }
+  /* 사진을 넣고 나면(초안 초기화) 다음 사진은 다시 0 부터 */
+  const oldReset=window.resetDraftImg;
+  if(typeof oldReset==='function') window.resetDraftImg=function(){ draft=0; const r=oldReset.apply(this,arguments); sync(); return r; };
+  const oldRefresh=window.refreshMsgImgEditor;
+  if(typeof oldRefresh==='function') window.refreshMsgImgEditor=function(){ const r=oldRefresh.apply(this,arguments); sync(); return r; };
+  const oldRender=window.renderPreview;
+  window.renderPreview=function(){ const r=oldRender.apply(this,arguments); sync(); return r; };
+  ['pointerup','keyup'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(sync,0),true));
+  sync();
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else setTimeout(init,0);
+})();
+</script>
+
 
 <!-- ===================================================================
      moko photo crop pan v1 — 잘린 사진(틀에 꽉 채운 사진)을 미리보기에서 끌어서 보이는 위치 조정
