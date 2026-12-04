@@ -28425,6 +28425,7 @@ if(ta)ta.addEventListener('keydown',e=>{
 /* 사용자 지정 패널 */
 #skSection>.flat-tool-title{display:none!important}
 #skSection .sk-status{margin-top:0}
+#skSection .pchip.sk-pchip{padding-left:11px}
 #skSection .sk-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 #skSection .sk-row>.btn{flex:1 1 auto;text-align:center}
 #skSection .sk-status{font-size:12px;line-height:1.5;margin:2px 0 6px;color:var(--muted)}
@@ -29563,8 +29564,15 @@ function buildSection(){
    +'</details>'
    +'<div class="field-help" id="skDecoHint" style="display:none;margin-top:6px">✎ 팩의 위·아래 장식(머리말·맺음말)에 있는 글자는 미리보기에서 눌러서 바로 고칠 수 있어요 <button class="btn sm" id="skDecoReset" type="button" style="margin-left:4px;display:none">고친 글자 되돌리기</button></div>'
    +'<div class="sk-report" id="skReport"></div>'
-   +'<div class="sk-presets"><div class="field-help" style="margin:10px 0 4px;font-weight:700">프리셋</div>'
-   +'<div class="sk-row"><button class="btn sm sk-preset" type="button" data-src="skExamplePack2">블루페어리 채팅</button></div></div>'
+   +'<details class="preset-acc" id="skPresetAcc" open style="margin:12px 0 0"><summary>🧩 팩 프리셋<span class="preset-acc-cnt" id="skPresetCnt"></span></summary><div class="preset-acc-bd"><div class="preset-bar">'
+   +'<div class="preset-head"><div class="preset-tools">'
+   +'<button class="mini" id="skPresetSave" type="button" title="지금 팩을 프리셋으로 저장">＋ 현재 팩</button>'
+   +'<button class="mini" id="skPresetExport" type="button" title="팩 프리셋을 파일로 백업">↓</button>'
+   +'<label class="mini" title="팩 프리셋 파일 불러오기">↑<input id="skPresetImport" accept="application/json,.json" hidden type="file"></label>'
+   +'</div></div>'
+   +'<div class="preset-chips" id="skPresetChips"></div>'
+   +'<div class="preset-hint">팩을 통째로 저장해요. 누르면 적용돼요. ↓ 백업 / ↑ 불러오기.</div>'
+   +'</div></div></details>'
    +'</div></div>'
    +'</div>';
   body.appendChild(section);
@@ -29589,7 +29597,53 @@ function buildSection(){
   $('skGuideCopy').addEventListener('click',async()=>{const ok=await copyText(guideText());note(ok?'AI 가이드라인을 복사했어요 — AI 채팅에 붙여넣으세요':'복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요');});
   $('skExample').addEventListener('click',()=>{const t=$('skExamplePack');if(t)installPack(t.textContent,{applySettings:$('skApplySettings').checked});});
   $('skDecoReset').addEventListener('click',()=>{const c=skin();if(!c)return;c.decoEdits={};try{renderPreview();}catch(_){}try{scheduleAutosave();}catch(_){}syncUI();note('위·아래 장식 글자를 원래대로 되돌렸어요');});
-  section.querySelectorAll('.sk-preset').forEach(b=>b.addEventListener('click',()=>{const t=$(b.dataset.src);if(t)installPack(t.textContent,{applySettings:$('skApplySettings').checked});}));
+  /* 팩 프리셋 — 기본(블루페어리 채팅) + 사용자가 저장한 팩 */
+  const SKP_KEY='moko-skin-presets-v1';
+  const SKP_BUILTIN=[{id:'builtin-bluefairy',name:'블루페어리 채팅',src:'skExamplePack2',builtin:true}];
+  let skPresets=[];
+  try{const a=JSON.parse(localStorage.getItem(SKP_KEY)||'[]');if(Array.isArray(a))skPresets=a.filter(x=>x&&x.name&&x.pack);}catch(_){}
+  const skpPersist=()=>{try{localStorage.setItem(SKP_KEY,JSON.stringify(skPresets));}catch(_){note('이 환경에선 자동 저장이 안 돼요 — ↓ 백업해 주세요');}};
+  const skpRender=()=>{
+    const box=$('skPresetChips');if(!box)return;
+    const all=SKP_BUILTIN.concat(skPresets);
+    box.innerHTML=all.map(t=>'<div class="pchip sk-pchip" data-id="'+escHTML(t.id)+'" title="누르면 이 팩을 적용해요"><span class="pnm">'+escHTML(t.name)+'</span>'
+      +(t.builtin?'':'<button class="px" type="button" data-del="'+escHTML(t.id)+'" title="프리셋 삭제">×</button>')+'</div>').join('');
+    const cnt=$('skPresetCnt');if(cnt)cnt.textContent=String(all.length);
+  };
+  $('skPresetChips').addEventListener('click',e=>{
+    const del=e.target.closest('[data-del]');
+    if(del){e.stopPropagation();skPresets=skPresets.filter(x=>x.id!==del.dataset.del);skpPersist();skpRender();return;}
+    const chip=e.target.closest('.pchip');if(!chip)return;
+    const t=SKP_BUILTIN.concat(skPresets).find(x=>x.id===chip.dataset.id);if(!t)return;
+    const txt=t.builtin?($(t.src)||{}).textContent:t.pack;
+    if(txt)installPack(txt,{applySettings:$('skApplySettings').checked});
+  });
+  $('skPresetSave').addEventListener('click',()=>{
+    const c=skin();if(!c){note('저장할 팩이 없어요. 먼저 팩을 불러와 주세요');return;}
+    const p=currentPackForExport(true);
+    const name=prompt('프리셋 이름',p.name||'내 팩');if(name==null)return;
+    const nm=String(name).trim()||p.name||'내 팩';p.name=nm;
+    skPresets.push({id:'skp'+Date.now().toString(36),name:nm,pack:JSON.stringify(p)});
+    skpPersist();skpRender();note('"'+nm+'" 프리셋을 저장했어요');
+  });
+  $('skPresetExport').addEventListener('click',()=>{
+    if(!skPresets.length){note('내보낼 프리셋이 없어요');return;}
+    download('moko-skin-presets.json',JSON.stringify(skPresets.map(x=>({name:x.name,pack:JSON.parse(x.pack)})),null,2));
+  });
+  $('skPresetImport').addEventListener('change',e=>{
+    const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+    const r=new FileReader();r.onload=()=>{
+      try{
+        let arr=JSON.parse(String(r.result||''));
+        if(!Array.isArray(arr))arr=[arr&&arr.format==='moko-skin'?{name:arr.name,pack:arr}:arr];
+        let n=0;
+        arr.forEach(x=>{const pk=x&&(x.pack||(x.format==='moko-skin'?x:null));if(!pk)return;const o=typeof pk==='string'?JSON.parse(pk):pk;
+          skPresets.push({id:'skp'+Date.now().toString(36)+n,name:String(x.name||o.name||'팩'),pack:JSON.stringify(o)});n++;});
+        skpPersist();skpRender();note(n+'개의 팩 프리셋을 불러왔어요');
+      }catch(_){note('프리셋 파일을 읽지 못했어요');}
+    };r.readAsText(f);
+  });
+  skpRender();
   $('skJson').addEventListener('input',()=>{editorDirty=true;});
   $('skJsonReset').addEventListener('click',()=>{fillEditor(true);const el=$('skReport');if(el)el.innerHTML='';});
   $('skJsonApply').addEventListener('click',async()=>{
