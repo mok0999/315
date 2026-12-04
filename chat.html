@@ -28699,36 +28699,6 @@ JSON 바깥에 설명을 길게 붙이지 말고, 필요한 안내는 JSON 아�
 이제 사용자가 원하는 스킨을 말하면, 위 규칙대로 팩 JSON을 만들어라.
 </script>
 
-<script type="text/plain" id="skExamplePack2">
-{
-  "format": "moko-skin",
-  "version": 1,
-  "name": "블페 채팅",
-  "author": "moko",
-  "description": "MMORPG 채팅창. 글 블럭에 [파티]이름: 내용 (『』는 있어도 없어도 돼요)처럼 쓰면 채널 색이 붙은 채팅 한 줄이 돼요. 말풍선은 [파티] 내용만 써도 말한 사람 이름이 자동으로 들어가요(채널이 없으면 [일반]). 위·아래 바의 글자는 미리보기에서 눌러 바로 고쳐요",
-  "css": "/* ===== 블페 채팅 — 대화 전체가 하나의 채팅창 카드 ===== */\n#chat:not(.novel-mode){background:linear-gradient(180deg,#FFFFFF 0%,#F2F9FD 100%)!important;border-radius:16px;box-shadow:0 10px 28px rgba(86,154,193,.14);\n  padding:0 15px 10px!important;overflow:hidden;color:#425467;font-size:12px;line-height:1.55;box-sizing:border-box}\n#chat:not(.novel-mode) .pmsg{margin-bottom:0!important}\n.gc-head{display:flex;align-items:center;justify-content:space-between;min-height:38px;margin:0 -5px 0 0}\n.gc-title{display:flex;align-items:center;gap:8px;color:#47728B;font-size:13px;font-weight:800;letter-spacing:.08em}\n.gc-dot{width:8px;height:8px;border-radius:50%;background:#63B9E8;box-shadow:0 0 0 4px rgba(99,185,232,.11)}\n.gc-min{width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:#7FA7BD}\n.gc-min i{display:block;width:13px;height:1.9px;border-radius:2px;background:currentColor}\n.gc-tabs{display:flex;gap:15px;margin-bottom:6px}\n.gc-tab{padding:9px 0 8px;font-size:12px;font-weight:800;color:#8FA5B2}\n.gc-tab.on{color:#63B9E8;box-shadow:inset 0 -2px 0 #63B9E8}\n.gc-foot{margin:8px -5px 0;padding:8px 0 0}\n.gc-pills{display:flex;gap:5px;margin-bottom:6px}\n.gc-pill{padding:4px 10px;border-radius:999px;background:#EEF5F9;color:#6F8A99;font-size:10px;font-weight:800;white-space:nowrap}\n.gc-pill.on{background:rgba(99,185,232,.11);color:#63B9E8}\n.gc-inputrow{display:flex;align-items:center;gap:6px}\n.gc-input{flex:1;min-width:0;height:36px;display:flex;align-items:center;padding:0 11px;border-radius:10px;background:#EEF6FB;color:#A4BAC7;font-size:12px;box-sizing:border-box}\n.gc-send{flex:0 0 auto;height:36px;display:flex;align-items:center;padding:0 13px;border-radius:10px;background:#63B9E8;color:#fff;font-size:11px;font-weight:900;box-shadow:0 3px 9px rgba(99,185,232,.18)}\n/* 줄 — [채널]이름: 내용 은 채팅 한 줄로(『』는 있어도 없어도), 나머지는 연한 평범한 글로 */\n.gc-text{color:#8396A3;font-size:12px;line-height:1.6;word-break:break-word}\n.gc-text .sk-text{color:inherit!important}\n.gc-text .sk-gl,.gc-text .sk-gp{display:block;padding:2px 0}\n.gc-text .sk-gl{color:#536A78;text-indent:0!important}\n.sk-gch{margin-right:6px;font-size:11px;font-weight:800;white-space:nowrap;color:#8299A6}\n.sk-gl[data-ch=\"일반\"] .sk-gch{color:#8299A6}\n.sk-gl[data-ch=\"파티\"] .sk-gch{color:#459DC8}\n.sk-gl[data-ch=\"길드\"] .sk-gch{color:#3FA58C}\n.sk-gl[data-ch=\"귓\"] .sk-gch,.sk-gl[data-ch=\"귓속말\"] .sk-gch{color:#AA72B7}\n.sk-gl[data-ch=\"시스템\"] .sk-gch{color:#D69E38}\n.sk-gl[data-ch=\"전체\"] .sk-gch{color:#E07A6A}\n.sk-gn{margin-right:5px;color:#35586C;font-weight:900}\n.sk-gl[data-ch=\"시스템\"] .sk-gm{color:#7C8F9A}\n/* 말풍선 블럭도 채팅 한 줄처럼 */\n.gc-line{padding:2px 0;color:#536A78;font-size:12px;line-height:1.6;word-break:break-word}\n.gc-line .gc-name{margin-right:5px;color:var(--sk-color,#35586C);font-weight:900}\n.gc-line .sk-text{display:inline;color:inherit!important}\n.gc-div{display:flex;align-items:center;gap:8px;margin:6px 0;color:#8FA5B2;font-size:10px;font-weight:800}\n.gc-div::before,.gc-div::after{content:'';flex:1;border-top:1px solid #DCEBF4}\n/* 여러 단: 본문 창을 채팅창 카드로 */\n#chat.novel-mode{background:none!important;color:#425467}\n#canvas.novel-canvas #novelWindow{background:linear-gradient(180deg,#FFFFFF 0%,#F2F9FD 100%);border-radius:16px;box-shadow:0 10px 28px rgba(86,154,193,.14)}\n#chat.novel-mode>.pmsg{padding-left:28px!important;padding-right:28px!important;box-sizing:border-box!important}\n#chat.novel-mode .gc-head,#chat.novel-mode .gc-tabs,#chat.novel-mode .gc-foot{padding-left:28px;padding-right:28px}\n\n/* 아래 상태 바 — 원본처럼 한 줄: 이름(왼쪽) · 아이콘(가운데) · 재화·시간(오른쪽) */\n.gc-bar{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;margin:10px -15px -10px;padding:9px 14px 7px;\n  background:linear-gradient(90deg,#EDF8FF,#FFFFFF);box-shadow:0 -1px 0 rgba(207,231,245,.7)}\n.gc-who{flex:1 1 0;min-width:0}\n.gc-nick{overflow:hidden;color:#3D6176;font-size:15px;font-weight:900;text-overflow:ellipsis;white-space:nowrap}\n.gc-sub{font-size:10px;white-space:nowrap}\n.gc-job{color:#748C99;font-weight:700}\n.gc-lv{margin-left:7px;color:#63B9E8;font-weight:900}\n.gc-icons{display:flex;justify-content:center;gap:0;flex:0 0 auto}\n.gc-ic{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:28px;height:38px;color:#7D9AAA}\n.gc-ic svg{display:block;width:19px;height:19px}\n.gc-ic i{width:4px;height:4px;border-radius:50%;background:transparent}\n.gc-ic.on{color:#63B9E8}\n.gc-ic.on i{background:#63B9E8}\n.gc-right{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1 1 0;min-width:max-content}\n.gc-money{display:flex;flex-direction:column;gap:1px;color:#8AA0AC;font-size:10px;font-weight:800;line-height:1.35;white-space:nowrap}\n.gc-money b{color:#5C7D8F}\n.gc-time{text-align:right}\n.gc-clock{color:#41667C;font-size:14px;font-weight:900}\n.gc-date{margin-top:1px;color:#8298A5;font-size:9px;white-space:nowrap}\n#chat.novel-mode .gc-bar{margin:10px 0 0;padding:10px 28px 8px}\n#chat.novel-mode .gc-right{flex:0 0 auto;margin-left:26px}\n#chat.novel-mode .gc-icons{gap:10px}\n#chat.novel-mode .gc-ic{width:34px}\n#chat.novel-mode .gc-ic svg{width:21px;height:21px}\n#chat.novel-mode .gc-nick{font-size:17px}\n#chat.novel-mode .gc-clock{font-size:17px}",
-  "options": {
-    "gameChat": true
-  },
-  "templates": {
-    "header": "<div class='gc-head'><div class='gc-title'><span class='gc-dot'></span>CHAT</div><div class='gc-min'><i></i></div></div><div class='gc-tabs'><span class='gc-tab on'>일반</span><span class='gc-tab'>길드</span><span class='gc-tab'>파티</span><span class='gc-tab'>귓</span><span class='gc-tab'>시스템</span></div>",
-    "footer": "<div class='gc-foot'><div class='gc-pills'><span class='gc-pill on'>일반</span><span class='gc-pill'>전체</span><span class='gc-pill'>길드</span><span class='gc-pill'>파티</span><span class='gc-pill'>귓</span></div><div class='gc-inputrow'><span class='gc-input'>일반 채팅 입력</span><span class='gc-send'>담기</span></div></div><div class='gc-bar'><div class='gc-who'><div class='gc-nick'>성기사육성계획</div><div class='gc-sub'><span class='gc-job'>팔라딘</span><span class='gc-lv'>Lv.280</span></div></div><div class='gc-icons'><span class='gc-ic on'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 5.5h16v12H8l-4 3z'/><path d='M8 9h8'/><path d='M8 12.5h5'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6.5 3.5h8.2l2.8 2.8v14.2h-11z'/><path d='M14.7 3.5v3.3h3.2'/><path d='M9.2 11h5.6'/><path d='M9.2 15h4.2'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 8.5h15v11h-15z'/><path d='M8 8.5V6.8A2.8 2.8 0 0 1 10.8 4h2.4A2.8 2.8 0 0 1 16 6.8v1.7'/><path d='M4.5 12.5h15'/><path d='M10 12.5v2.2h4v-2.2'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='8' r='3'/><circle cx='17' cy='9' r='2.2'/><path d='M3.5 20c0-4.1 2-7 5.5-7s5.5 2.9 5.5 7'/><path d='M14.5 14.5c3.7 0 6 2.1 6 5.5'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M20.2 5.2a5 5 0 0 0-7.1 0L12 6.3l-1.1-1.1a5 5 0 0 0-7.1 7.1L12 20.5l8.2-8.2a5 5 0 0 0 0-7.1z'/></svg><i></i></span></div><div class='gc-right'><div class='gc-money'><span><b>G</b> 344,200</span><span><b>◇</b> 0</span></div><div class='gc-time'><div class='gc-clock'>21:04</div><div class='gc-date'>2027년 1월 10일</div></div></div></div>",
-    "narration": "<div class='gc-text'>{{{text}}}</div>",
-    "chat": "<div class='gc-text gc-chat'>{{{text}}}</div>",
-    "divider": "<div class='gc-div'>{{{text}}}</div>"
-  },
-  "settings": {
-    "colors": {
-      "bg": "#E8F2F8"
-    },
-    "layout": {
-      "width": 440,
-      "font": "'Noto Sans KR',sans-serif",
-      "fs": 12
-    }
-  }
-}
-</script>
 <script type="text/plain" id="skExamplePack">
 {
   "format": "moko-skin",
@@ -29603,15 +29573,16 @@ function buildSection(){
   $('skGuideCopy').addEventListener('click',async()=>{const ok=await copyText(guideText());note(ok?'AI 가이드라인을 복사했어요 — AI 채팅에 붙여넣으세요':'복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요');});
   $('skExample').addEventListener('click',()=>{const t=$('skExamplePack');if(t)installPack(t.textContent,{applySettings:$('skApplySettings').checked});});
   $('skDecoReset').addEventListener('click',()=>{const c=skin();if(!c)return;c.decoEdits={};try{renderPreview();}catch(_){}try{scheduleAutosave();}catch(_){}syncUI();note('위·아래 장식 글자를 원래대로 되돌렸어요');});
-  /* 팩 프리셋 — 기본(블페 채팅) + 사용자가 저장한 팩 */
+  /* 팩 프리셋 — 사용자가 저장한 팩 */
   const SKP_KEY='moko-skin-presets-v1';
-  const SKP_BUILTIN=[{id:'builtin-bluefairy',name:'블페 채팅',src:'skExamplePack2',builtin:true}];
+  const SKP_BUILTIN=[];
   let skPresets=[];
   try{const a=JSON.parse(localStorage.getItem(SKP_KEY)||'[]');if(Array.isArray(a))skPresets=a.filter(x=>x&&x.name&&x.pack);}catch(_){}
   const skpPersist=()=>{try{localStorage.setItem(SKP_KEY,JSON.stringify(skPresets));}catch(_){note('이 환경에선 자동 저장이 안 돼요 — ↓ 백업해 주세요');}};
   const skpRender=()=>{
     const box=$('skPresetChips');if(!box)return;
     const all=SKP_BUILTIN.concat(skPresets);
+    if(!all.length){box.innerHTML='<div class="preset-empty">저장된 팩이 없어요. 팩을 불러온 뒤 “＋ 현재 팩”으로 등록하거나 ↑로 팩 파일을 불러와요.</div>';const c0=$('skPresetCnt');if(c0)c0.textContent='';return;}
     box.innerHTML=all.map(t=>'<div class="pchip sk-pchip" data-id="'+escHTML(t.id)+'" title="누르면 이 팩을 적용해요"><span class="pnm">'+escHTML(t.name)+'</span>'
       +(t.builtin?'':'<button class="px" type="button" data-del="'+escHTML(t.id)+'" title="프리셋 삭제">×</button>')+'</div>').join('');
     const cnt=$('skPresetCnt');if(cnt)cnt.textContent=String(all.length);
