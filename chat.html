@@ -852,6 +852,9 @@ body{min-width:0}
 .preset-acc{margin:0 0 12px;border:1px solid #E7E7E9;border-radius:11px;background:#F2F2F4;overflow:hidden}
 .preset-acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:10px 12px;font-size:12.5px;font-weight:700;color:var(--ink);user-select:none}
 .preset-acc>summary::-webkit-details-marker{display:none}
+.preset-acc>summary .preset-tools{margin-left:auto;display:flex;gap:5px}
+.preset-acc>summary .preset-tools .mini{padding:3px 8px;font-weight:600}
+.preset-acc>summary:has(.preset-tools):after{margin-left:8px}
 .preset-acc>summary:after{content:'▾';margin-left:auto;font-size:11px;color:var(--muted);transition:transform .15s}
 .preset-acc[open]>summary:after{transform:rotate(180deg)}
 .preset-acc .preset-acc-cnt{font-size:11px;font-weight:700;color:var(--muted)}
@@ -1679,15 +1682,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label class="lb">별명 <span style="font-weight:400;color:var(--muted)">— 이 이름으로 써도 이 멤버로 인식해요</span></label>
 <input id="mAlias" placeholder="쉼표로 여러 개 (예: 서주, 유서주, Yuseoju)" type="text"/>
 </div>
-</div></div><button class="btn primary full" id="memberBtn" onclick="addOrUpdateMember()">+ 멤버 추가</button></section></div></section><section class="tool-panel" id="panel-style"><div class="tool-panel-head"><div><strong>테마·배경</strong></div></div><div class="tool-panel-body" tabindex="0"><details class="preset-acc" id="themePresetAcc"><summary>🎨 테마 프리셋<span class="preset-acc-cnt" id="themePresetCnt"></span></summary><div class="preset-acc-bd"><div class="preset-bar">
-<div class="preset-head">
-<div class="preset-tools">
+</div></div><button class="btn primary full" id="memberBtn" onclick="addOrUpdateMember()">+ 멤버 추가</button></section></div></section><section class="tool-panel" id="panel-style"><div class="tool-panel-head"><div><strong>테마·배경</strong></div></div><div class="tool-panel-body" tabindex="0"><details class="preset-acc" id="themePresetAcc"><summary>🎨 테마 프리셋<span class="preset-acc-cnt" id="themePresetCnt"></span><div class="preset-tools">
 <button class="mini" onclick="saveThemePrompt()" title="지금 색·여백·글꼴·너비를 테마로 저장">＋ 현재 테마</button>
 <button class="mini" onclick="exportThemes()" title="테마를 파일로 백업">↓</button>
 <label class="mini" title="테마 파일 불러오기">↑
                   <input accept="application/json,.json" hidden="" onchange="importThemes(event)" type="file"/></label>
-</div>
-</div>
+</div></summary><div class="preset-acc-bd"><div class="preset-bar">
+
 <div class="preset-chips" id="themeChips"></div>
 <div class="preset-hint" id="themeHint"></div>
 </div></div></details><div class="field" style="margin-top:2px;margin-bottom:0">
@@ -3387,6 +3388,12 @@ function deleteTheme(id){
   themes=themes.filter(x=>x.id!==id);
   persistThemes(); renderThemes();
 }
+document.addEventListener('click',e=>{
+  const t=e.target&&e.target.closest&&e.target.closest('.preset-acc>summary .preset-tools');
+  if(!t||e.target.closest('input'))return;
+  e.preventDefault();
+  const lb=e.target.closest('label');if(lb){const inp=lb.querySelector('input[type=file]');if(inp)inp.click();}
+});
 function renderThemes(){
   const box=document.getElementById('themeChips');
   const hint=document.getElementById('themeHint');
@@ -28433,7 +28440,7 @@ if(ta)ta.addEventListener('keydown',e=>{
 #skSection textarea{width:100%;box-sizing:border-box;min-height:140px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;border:1px solid var(--line,#ddd);border-radius:10px;padding:8px;background:var(--bg2,#fff);color:inherit}
 #skSection input[type=text]{width:100%;box-sizing:border-box}
 #skSection details{margin-top:8px}
-#skSection details>summary{cursor:pointer;font-size:12px;font-weight:700;padding:6px 0}
+#skSection details:not(.preset-acc)>summary{cursor:pointer;font-size:12px;font-weight:700;padding:6px 0}
 #skSection .sk-report{font-size:11px;line-height:1.5;margin-top:6px;white-space:pre-wrap;border-radius:8px;padding:0}
 #skSection .sk-report:not(:empty){padding:7px 9px;background:rgba(0,0,0,.04)}
 #skSection .sk-report .ok{color:#2f8a4c}
@@ -29564,12 +29571,11 @@ function buildSection(){
    +'</details>'
    +'<div class="field-help" id="skDecoHint" style="display:none;margin-top:6px">✎ 팩의 위·아래 장식(머리말·맺음말)에 있는 글자는 미리보기에서 눌러서 바로 고칠 수 있어요 <button class="btn sm" id="skDecoReset" type="button" style="margin-left:4px;display:none">고친 글자 되돌리기</button></div>'
    +'<div class="sk-report" id="skReport"></div>'
-   +'<details class="preset-acc" id="skPresetAcc" open style="margin:12px 0 0"><summary>팩 프리셋<span class="preset-acc-cnt" id="skPresetCnt"></span></summary><div class="preset-acc-bd"><div class="preset-bar">'
-   +'<div class="preset-head"><div class="preset-tools">'
+   +'<details class="preset-acc" id="skPresetAcc" open style="margin:12px 0 0"><summary>팩 프리셋<span class="preset-acc-cnt" id="skPresetCnt"></span><span class="preset-tools">'
    +'<button class="mini" id="skPresetSave" type="button" title="지금 팩을 프리셋으로 저장">＋ 현재 팩</button>'
    +'<button class="mini" id="skPresetExport" type="button" title="팩 프리셋을 파일로 백업">↓</button>'
    +'<label class="mini" title="팩 프리셋 파일 불러오기">↑<input id="skPresetImport" accept="application/json,.json" hidden type="file"></label>'
-   +'</div></div>'
+   +'</span></summary><div class="preset-acc-bd"><div class="preset-bar">'
    +'<div class="preset-chips" id="skPresetChips"></div>'
    +'<div class="preset-hint">팩을 통째로 저장해요. 누르면 적용돼요. ↓ 백업 / ↑ 불러오기.</div>'
    +'</div></div></details>'
