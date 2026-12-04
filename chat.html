@@ -28412,6 +28412,11 @@ if(ta)ta.addEventListener('keydown',e=>{
 #chat.sk-on .sk-tpl .sk-name{margin:0!important;padding:0!important;position:static!important;width:auto!important;max-width:none!important}
 #chat.sk-on .sk-tpl .sk-name.is-hidden{visibility:visible!important}
 #chat.sk-on .sk-header,#chat.sk-on .sk-footer{position:relative}
+/* 머리말·맺음말 글자: 미리보기에서 눌러 바로 고친다 */
+#chat.sk-on .sk-dt{cursor:text;pointer-events:auto;border-radius:3px}
+#chat.sk-on .sk-dt:hover{outline:1px dashed rgba(66,140,200,.55);outline-offset:1px}
+#chat.sk-on .sk-dt.sk-dt-editing{outline:2px solid rgba(66,140,200,.8);outline-offset:1px;background:rgba(255,255,255,.6);cursor:text}
+#chat.sk-on .sk-header,#chat.sk-on .sk-footer,#chat.sk-on .sk-novel-deco{pointer-events:auto}
 /* 단 나누기(비율 방식)에서 템플릿 블럭이 단 경계에서 두 동강 나지 않게 */
 #chat.sk-on .pmsg.sk-tpl{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid}
 /* 비율 방식(CSS 단)에서 위로 튀어나온 장식(테이프 등)이 이전 단에 그려지지 않게,
@@ -28691,14 +28696,14 @@ JSON 바깥에 설명을 길게 붙이지 말고, 필요한 안내는 JSON 아�
   "version": 1,
   "name": "게임 채팅창",
   "author": "moko",
-  "description": "MMORPG 채팅창. 글 블럭에 『[파티]이름: 내용』처럼 쓰면 채널 색이 붙은 채팅 한 줄이 돼요",
-  "css": "/* ===== 게임 채팅창 — 대화 전체가 하나의 채팅창 카드 ===== */\n#chat:not(.novel-mode){background:linear-gradient(180deg,#FFFFFF 0%,#F2F9FD 100%)!important;border-radius:16px;box-shadow:0 10px 28px rgba(86,154,193,.14);\n  padding:0 15px 10px!important;overflow:hidden;color:#425467;font-size:12px;line-height:1.55;box-sizing:border-box}\n#chat:not(.novel-mode) .pmsg{margin-bottom:0!important}\n.gc-head{display:flex;align-items:center;justify-content:space-between;min-height:38px;margin:0 -5px 0 0}\n.gc-title{display:flex;align-items:center;gap:8px;color:#47728B;font-size:13px;font-weight:800;letter-spacing:.08em}\n.gc-dot{width:8px;height:8px;border-radius:50%;background:#63B9E8;box-shadow:0 0 0 4px rgba(99,185,232,.11)}\n.gc-min{width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:#7FA7BD}\n.gc-min i{display:block;width:13px;height:1.9px;border-radius:2px;background:currentColor}\n.gc-tabs{display:flex;gap:15px;margin-bottom:6px}\n.gc-tab{padding:9px 0 8px;font-size:12px;font-weight:800;color:#8FA5B2}\n.gc-tab.on{color:#63B9E8;box-shadow:inset 0 -2px 0 #63B9E8}\n.gc-foot{margin:8px -5px 0;padding:8px 0 0}\n.gc-pills{display:flex;gap:5px;margin-bottom:6px}\n.gc-pill{padding:4px 10px;border-radius:999px;background:#EEF5F9;color:#6F8A99;font-size:10px;font-weight:800;white-space:nowrap}\n.gc-pill.on{background:rgba(99,185,232,.11);color:#63B9E8}\n.gc-inputrow{display:flex;align-items:center;gap:6px}\n.gc-input{flex:1;min-width:0;height:36px;display:flex;align-items:center;padding:0 11px;border-radius:10px;background:#EEF6FB;color:#A4BAC7;font-size:12px;box-sizing:border-box}\n.gc-send{flex:0 0 auto;height:36px;display:flex;align-items:center;padding:0 13px;border-radius:10px;background:#63B9E8;color:#fff;font-size:11px;font-weight:900;box-shadow:0 3px 9px rgba(99,185,232,.18)}\n/* 줄 — 『[채널]이름: 내용』 은 채팅 한 줄로, 나머지는 평범한 글로 */\n.gc-text{color:#536A78;font-size:12px;line-height:1.6;word-break:break-word}\n.gc-text .sk-text{color:inherit!important}\n.gc-text .sk-gl,.gc-text .sk-gp{display:block;padding:2px 0}\n.sk-gch{margin-right:6px;font-size:11px;font-weight:800;white-space:nowrap;color:#8299A6}\n.sk-gl[data-ch=\"일반\"] .sk-gch{color:#8299A6}\n.sk-gl[data-ch=\"파티\"] .sk-gch{color:#459DC8}\n.sk-gl[data-ch=\"길드\"] .sk-gch{color:#3FA58C}\n.sk-gl[data-ch=\"귓\"] .sk-gch,.sk-gl[data-ch=\"귓속말\"] .sk-gch{color:#AA72B7}\n.sk-gl[data-ch=\"시스템\"] .sk-gch{color:#D69E38}\n.sk-gl[data-ch=\"전체\"] .sk-gch{color:#E07A6A}\n.sk-gn{margin-right:5px;color:#35586C;font-weight:900}\n.sk-gl[data-ch=\"시스템\"] .sk-gm{color:#7C8F9A}\n/* 말풍선 블럭도 채팅 한 줄처럼 */\n.gc-line{padding:2px 0;color:#536A78;font-size:12px;line-height:1.6;word-break:break-word}\n.gc-line .gc-name{margin-right:5px;color:var(--sk-color,#35586C);font-weight:900}\n.gc-line .sk-text{display:inline;color:inherit!important}\n.gc-div{display:flex;align-items:center;gap:8px;margin:6px 0;color:#8FA5B2;font-size:10px;font-weight:800}\n.gc-div::before,.gc-div::after{content:'';flex:1;border-top:1px solid #DCEBF4}\n/* 여러 단: 본문 창을 채팅창 카드로 */\n#chat.novel-mode{background:none!important;color:#425467}\n#canvas.novel-canvas #novelWindow{background:linear-gradient(180deg,#FFFFFF 0%,#F2F9FD 100%);border-radius:16px;box-shadow:0 10px 28px rgba(86,154,193,.14)}\n#chat.novel-mode>.pmsg{padding-left:15px!important;padding-right:15px!important;box-sizing:border-box!important}\n#chat.novel-mode .gc-head,#chat.novel-mode .gc-tabs,#chat.novel-mode .gc-foot{padding-left:15px;padding-right:15px}",
+  "description": "MMORPG 채팅창. 글 블럭에 『[파티]이름: 내용』처럼 쓰면 채널 색이 붙은 채팅 한 줄이 돼요. 위·아래 바의 글자는 미리보기에서 눌러 바로 고쳐요",
+  "css": "/* ===== 게임 채팅창 — 대화 전체가 하나의 채팅창 카드 ===== */\n#chat:not(.novel-mode){background:linear-gradient(180deg,#FFFFFF 0%,#F2F9FD 100%)!important;border-radius:16px;box-shadow:0 10px 28px rgba(86,154,193,.14);\n  padding:0 15px 10px!important;overflow:hidden;color:#425467;font-size:12px;line-height:1.55;box-sizing:border-box}\n#chat:not(.novel-mode) .pmsg{margin-bottom:0!important}\n.gc-head{display:flex;align-items:center;justify-content:space-between;min-height:38px;margin:0 -5px 0 0}\n.gc-title{display:flex;align-items:center;gap:8px;color:#47728B;font-size:13px;font-weight:800;letter-spacing:.08em}\n.gc-dot{width:8px;height:8px;border-radius:50%;background:#63B9E8;box-shadow:0 0 0 4px rgba(99,185,232,.11)}\n.gc-min{width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:#7FA7BD}\n.gc-min i{display:block;width:13px;height:1.9px;border-radius:2px;background:currentColor}\n.gc-tabs{display:flex;gap:15px;margin-bottom:6px}\n.gc-tab{padding:9px 0 8px;font-size:12px;font-weight:800;color:#8FA5B2}\n.gc-tab.on{color:#63B9E8;box-shadow:inset 0 -2px 0 #63B9E8}\n.gc-foot{margin:8px -5px 0;padding:8px 0 0}\n.gc-pills{display:flex;gap:5px;margin-bottom:6px}\n.gc-pill{padding:4px 10px;border-radius:999px;background:#EEF5F9;color:#6F8A99;font-size:10px;font-weight:800;white-space:nowrap}\n.gc-pill.on{background:rgba(99,185,232,.11);color:#63B9E8}\n.gc-inputrow{display:flex;align-items:center;gap:6px}\n.gc-input{flex:1;min-width:0;height:36px;display:flex;align-items:center;padding:0 11px;border-radius:10px;background:#EEF6FB;color:#A4BAC7;font-size:12px;box-sizing:border-box}\n.gc-send{flex:0 0 auto;height:36px;display:flex;align-items:center;padding:0 13px;border-radius:10px;background:#63B9E8;color:#fff;font-size:11px;font-weight:900;box-shadow:0 3px 9px rgba(99,185,232,.18)}\n/* 줄 — 『[채널]이름: 내용』 은 채팅 한 줄로, 나머지는 평범한 글로 */\n.gc-text{color:#536A78;font-size:12px;line-height:1.6;word-break:break-word}\n.gc-text .sk-text{color:inherit!important}\n.gc-text .sk-gl,.gc-text .sk-gp{display:block;padding:2px 0}\n.sk-gch{margin-right:6px;font-size:11px;font-weight:800;white-space:nowrap;color:#8299A6}\n.sk-gl[data-ch=\"일반\"] .sk-gch{color:#8299A6}\n.sk-gl[data-ch=\"파티\"] .sk-gch{color:#459DC8}\n.sk-gl[data-ch=\"길드\"] .sk-gch{color:#3FA58C}\n.sk-gl[data-ch=\"귓\"] .sk-gch,.sk-gl[data-ch=\"귓속말\"] .sk-gch{color:#AA72B7}\n.sk-gl[data-ch=\"시스템\"] .sk-gch{color:#D69E38}\n.sk-gl[data-ch=\"전체\"] .sk-gch{color:#E07A6A}\n.sk-gn{margin-right:5px;color:#35586C;font-weight:900}\n.sk-gl[data-ch=\"시스템\"] .sk-gm{color:#7C8F9A}\n/* 말풍선 블럭도 채팅 한 줄처럼 */\n.gc-line{padding:2px 0;color:#536A78;font-size:12px;line-height:1.6;word-break:break-word}\n.gc-line .gc-name{margin-right:5px;color:var(--sk-color,#35586C);font-weight:900}\n.gc-line .sk-text{display:inline;color:inherit!important}\n.gc-div{display:flex;align-items:center;gap:8px;margin:6px 0;color:#8FA5B2;font-size:10px;font-weight:800}\n.gc-div::before,.gc-div::after{content:'';flex:1;border-top:1px solid #DCEBF4}\n/* 여러 단: 본문 창을 채팅창 카드로 */\n#chat.novel-mode{background:none!important;color:#425467}\n#canvas.novel-canvas #novelWindow{background:linear-gradient(180deg,#FFFFFF 0%,#F2F9FD 100%);border-radius:16px;box-shadow:0 10px 28px rgba(86,154,193,.14)}\n#chat.novel-mode>.pmsg{padding-left:15px!important;padding-right:15px!important;box-sizing:border-box!important}\n#chat.novel-mode .gc-head,#chat.novel-mode .gc-tabs,#chat.novel-mode .gc-foot{padding-left:15px;padding-right:15px}\n\n/* 아래 상태 바 — 좁으면 두 줄(이름·재화 / 아이콘), 넓으면(여러 단) 한 줄 */\n.gc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px;margin:10px -15px -10px;padding:10px 14px 4px;\n  background:linear-gradient(90deg,#EDF8FF,#FFFFFF);box-shadow:0 -1px 0 rgba(207,231,245,.7)}\n.gc-who{flex:1 1 auto;min-width:0;order:1}\n.gc-nick{overflow:hidden;color:#3D6176;font-size:15px;font-weight:900;text-overflow:ellipsis;white-space:nowrap}\n.gc-sub{font-size:10px;white-space:nowrap}\n.gc-job{color:#748C99;font-weight:700}\n.gc-lv{margin-left:7px;color:#63B9E8;font-weight:900}\n.gc-icons{display:flex;justify-content:center;gap:6px;order:3;width:100%}\n.gc-ic{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:46px;height:42px;color:#7D9AAA}\n.gc-ic svg{display:block}\n.gc-ic i{width:4px;height:4px;border-radius:50%;background:transparent}\n.gc-ic.on{color:#63B9E8}\n.gc-ic.on i{background:#63B9E8}\n.gc-right{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex:0 0 auto;order:2}\n.gc-money{display:flex;flex-direction:column;gap:1px;color:#8AA0AC;font-size:10px;font-weight:800;line-height:1.35;white-space:nowrap}\n.gc-money b{color:#5C7D8F}\n.gc-time{text-align:right;max-width:110px}\n.gc-clock{color:#41667C;font-size:14px;font-weight:900}\n.gc-date{margin-top:1px;overflow:hidden;color:#8298A5;font-size:9px;text-overflow:ellipsis;white-space:nowrap}\n#chat.novel-mode .gc-bar{margin:10px 0 0;padding:10px 24px 6px;flex-wrap:nowrap}\n#chat.novel-mode .gc-icons{order:2;width:auto;flex:0 0 auto}\n#chat.novel-mode .gc-right{order:3}",
   "options": {
     "gameChat": true
   },
   "templates": {
     "header": "<div class='gc-head'><div class='gc-title'><span class='gc-dot'></span>CHAT</div><div class='gc-min'><i></i></div></div><div class='gc-tabs'><span class='gc-tab on'>일반</span><span class='gc-tab'>길드</span><span class='gc-tab'>파티</span><span class='gc-tab'>귓</span><span class='gc-tab'>시스템</span></div>",
-    "footer": "<div class='gc-foot'><div class='gc-pills'><span class='gc-pill'>일반</span><span class='gc-pill'>전체</span><span class='gc-pill on'>길드</span><span class='gc-pill'>파티</span><span class='gc-pill'>귓</span></div><div class='gc-inputrow'><span class='gc-input'>길드 채팅 입력</span><span class='gc-send'>담기</span></div></div>",
+    "footer": "<div class='gc-foot'><div class='gc-pills'><span class='gc-pill on'>일반</span><span class='gc-pill'>전체</span><span class='gc-pill'>길드</span><span class='gc-pill'>파티</span><span class='gc-pill'>귓</span></div><div class='gc-inputrow'><span class='gc-input'>일반 채팅 입력</span><span class='gc-send'>담기</span></div></div><div class='gc-bar'><div class='gc-who'><div class='gc-nick'>성기사육성계획</div><div class='gc-sub'><span class='gc-job'>팔라딘</span><span class='gc-lv'>Lv.280</span></div></div><div class='gc-icons'><span class='gc-ic on'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 5.5h16v12H8l-4 3z'/><path d='M8 9h8'/><path d='M8 12.5h5'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6.5 3.5h8.2l2.8 2.8v14.2h-11z'/><path d='M14.7 3.5v3.3h3.2'/><path d='M9.2 11h5.6'/><path d='M9.2 15h4.2'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 8.5h15v11h-15z'/><path d='M8 8.5V6.8A2.8 2.8 0 0 1 10.8 4h2.4A2.8 2.8 0 0 1 16 6.8v1.7'/><path d='M4.5 12.5h15'/><path d='M10 12.5v2.2h4v-2.2'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='8' r='3'/><circle cx='17' cy='9' r='2.2'/><path d='M3.5 20c0-4.1 2-7 5.5-7s5.5 2.9 5.5 7'/><path d='M14.5 14.5c3.7 0 6 2.1 6 5.5'/></svg><i></i></span><span class='gc-ic'><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M20.2 5.2a5 5 0 0 0-7.1 0L12 6.3l-1.1-1.1a5 5 0 0 0-7.1 7.1L12 20.5l8.2-8.2a5 5 0 0 0 0-7.1z'/></svg><i></i></span></div><div class='gc-right'><div class='gc-money'><span><b>G</b> 344,200</span><span><b>◇</b> 0</span></div><div class='gc-time'><div class='gc-clock'>21:04</div><div class='gc-date'>2027년 1월 10일</div></div></div></div>",
     "narration": "<div class='gc-text'>{{{text}}}</div>",
     "chat": "<div class='gc-line'>{{#first}}<span class='gc-name'>{{name}}</span>{{/first}}{{{text}}}</div>",
     "divider": "<div class='gc-div'>{{{text}}}</div>"
@@ -29125,6 +29130,56 @@ window.__skinRetemplate=function(row,opts){
     return true;
   }catch(e){console.warn('custom skin piece failed',e);return false;}
 };
+/* ---------- 머리말·맺음말 글자 바로 고치기 ----------
+   머리말/맺음말 안의 글자 조각을 순서대로 번호(header:0, footer:3 …)를 붙여 감싸 두고,
+   미리보기에서 누르면 그 자리에서 고친다. 고친 값은 지금 팩 설정(skin().decoEdits)에 저장 →
+   프로젝트와 같이 저장되고, 팩을 새로 불러오면 비워진다. 팩 만든 사람이 칸을 정할 필요가 없다. */
+function applyDecoEdits(box,kind){
+  const c=skin(); const ed=(c&&c.decoEdits)||{};
+  const w=document.createTreeWalker(box,NodeFilter.SHOW_TEXT,{acceptNode:n=>(n.nodeValue&&n.nodeValue.trim()&&!(n.parentElement&&n.parentElement.closest('svg,style')))?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT});
+  const nodes=[]; let n; while((n=w.nextNode())) nodes.push(n);
+  nodes.forEach((tn,i)=>{
+    const key=kind+':'+i;
+    const sp=document.createElement('span');
+    sp.className='sk-dt'; sp.dataset.dk=key; sp.dataset.orig=tn.nodeValue;
+    sp.textContent=Object.prototype.hasOwnProperty.call(ed,key)?ed[key]:tn.nodeValue;
+    tn.parentNode.replaceChild(sp,tn);
+  });
+}
+let decoEditing=null;
+function finishDecoEdit(save){
+  const sp=decoEditing; if(!sp) return;
+  decoEditing=null;
+  sp.removeAttribute('contenteditable'); sp.classList.remove('sk-dt-editing');
+  if(!save){ try{ renderPreview(); }catch(_){} return; }
+  const c=skin(); if(!c) return;
+  const v=String(sp.textContent||'').replace(/\s*\n+\s*/g,' ');
+  c.decoEdits=Object.assign({},c.decoEdits||{});
+  if(v===sp.dataset.orig||!v.trim()) delete c.decoEdits[sp.dataset.dk]; else c.decoEdits[sp.dataset.dk]=v;
+  try{ renderPreview(); }catch(_){}
+  try{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }catch(_){}
+  syncUI();
+}
+document.addEventListener('click',e=>{
+  const sp=e.target&&e.target.closest&&e.target.closest('#chat.sk-on .sk-dt');
+  if(!sp||sp===decoEditing) return;
+  e.preventDefault(); e.stopPropagation();
+  if(decoEditing) finishDecoEdit(true);
+  const fresh=document.querySelector('#chat.sk-on .sk-dt[data-dk="'+sp.dataset.dk+'"]')||sp;
+  decoEditing=fresh;
+  fresh.setAttribute('contenteditable','plaintext-only');
+  if(fresh.contentEditable!=='plaintext-only') fresh.setAttribute('contenteditable','true');
+  fresh.classList.add('sk-dt-editing');
+  fresh.focus();
+  try{ const r=document.createRange(); r.selectNodeContents(fresh); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); }catch(_){}
+  fresh.addEventListener('blur',()=>finishDecoEdit(true),{once:true});
+  fresh.addEventListener('keydown',ev=>{
+    if(ev.key==='Enter'){ ev.preventDefault(); fresh.blur(); }
+    else if(ev.key==='Escape'){ ev.preventDefault(); fresh.textContent=(skin()&&skin().decoEdits&&skin().decoEdits[fresh.dataset.dk])||fresh.dataset.orig; fresh.blur(); }
+    ev.stopPropagation();
+  });
+},true);
+
 function buildDeco(kind,pack,mode){
   const s=ST();
   const tpl=findTemplate(pack,mode,kind,'');
@@ -29140,6 +29195,7 @@ function buildDeco(kind,pack,mode){
   sanitizeFragment(t.content,null);
   t.content.querySelectorAll('sk-slot').forEach(x=>x.remove());
   box.appendChild(t.content);
+  try{ applyDecoEdits(box,kind); }catch(_){}
   return box;
 }
 function insertDeco(chat,pack,mode){
@@ -29159,6 +29215,7 @@ function insertDeco(chat,pack,mode){
     sanitizeFragment(t.content,null);
     t.content.querySelectorAll('sk-slot').forEach(x=>x.remove());
     box.appendChild(t.content);
+    try{ applyDecoEdits(box,kind); }catch(_){}
     if(kind==='header')chat.insertBefore(box,chat.firstChild);
     else{const credit=chat.querySelector(':scope > .credit');chat.insertBefore(box,credit||null);}
   });
@@ -29453,6 +29510,9 @@ function syncUI(){
   const panel=$('skPanel');if(panel)panel.classList.toggle('open',isOn);
   const ex=$('skExport');if(ex)ex.disabled=!c;
   ['skExport','skClear'].forEach(id=>{const b=$(id);if(b)b.disabled=!c;});
+  const hasDeco=!!(c&&c.pack&&Object.keys(c.pack.templates||{}).some(k=>/(?:^|\.)(?:header|footer)$/.test(k)));
+  const hint=$('skDecoHint');if(hint)hint.style.display=hasDeco?'':'none';
+  const rb=$('skDecoReset');if(rb)rb.style.display=(c&&c.decoEdits&&Object.keys(c.decoEdits).length)?'':'none';
   fillEditor(false);
 }
 
@@ -29487,6 +29547,7 @@ function buildSection(){
    +'<div class="field-help">· AI 답변을 설명까지 통째로 붙여도 코드 블럭만 골라내요.<br>· 이미지는 “(이미지 12KB — 그대로 두면 유지)”처럼 줄여서 보여 줘요. 그대로 두면 원래 이미지가 유지되고, 새 data 주소를 넣으면 바뀌어요. 줄을 지우면 그 이미지도 빠져요.<br>· settings(색·레이아웃)는 내용이 바뀌었을 때만, 위 체크가 켜져 있으면 다시 적용돼요.</div>'
    +'<div class="sk-row"><button class="btn sm primary" id="skJsonApply" type="button">✓ 적용</button><button class="btn sm" id="skJsonReset" type="button">되돌리기</button></div>'
    +'</details>'
+   +'<div class="field-help" id="skDecoHint" style="display:none;margin-top:6px">✎ 팩의 위·아래 장식(머리말·맺음말)에 있는 글자는 미리보기에서 눌러서 바로 고칠 수 있어요 <button class="btn sm" id="skDecoReset" type="button" style="margin-left:4px;display:none">고친 글자 되돌리기</button></div>'
    +'<div class="sk-report" id="skReport"></div>'
    +'</div></div>'
    +'</div>';
@@ -29511,6 +29572,7 @@ function buildSection(){
   });
   $('skGuideCopy').addEventListener('click',async()=>{const ok=await copyText(guideText());note(ok?'AI 가이드라인을 복사했어요 — AI 채팅에 붙여넣으세요':'복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요');});
   $('skExample').addEventListener('click',()=>{const t=$('skExamplePack');if(t)installPack(t.textContent,{applySettings:$('skApplySettings').checked});});
+  $('skDecoReset').addEventListener('click',()=>{const c=skin();if(!c)return;c.decoEdits={};try{renderPreview();}catch(_){}try{scheduleAutosave();}catch(_){}syncUI();note('위·아래 장식 글자를 원래대로 되돌렸어요');});
   $('skExample2').addEventListener('click',()=>{const t=$('skExamplePack2');if(t)installPack(t.textContent,{applySettings:$('skApplySettings').checked});});
   $('skJson').addEventListener('input',()=>{editorDirty=true;});
   $('skJsonReset').addEventListener('click',()=>{fillEditor(true);const el=$('skReport');if(el)el.innerHTML='';});
