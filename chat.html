@@ -28578,7 +28578,7 @@ JSON 바깥에 설명을 길게 붙이지 말고, 필요한 안내는 JSON 아�
 | `narration` | 글(지문) 블럭 |
 | `divider` | 가름선 |
 | `header` | 대화 맨 위에 한 번 붙는 장식 |
-| `footer` | 대화 맨 아래(서명 위)에 한 번 붙는 장식 |
+| `footer` | 대화 맨 아래(서명 위, `creditAboveFooter` 면 서명 아래)에 한 번 붙는 장식 |
 
 - 키 앞에 모드를 붙이면 그 모드에서만 쓴다: `normal.chat`, `messenger.chat.mine`, `log.narration`, `script.chat` …
 - 말풍선은 이 순서로 찾아서 **처음 찾은 것**을 쓴다:
@@ -28606,6 +28606,8 @@ JSON 바깥에 설명을 길게 붙이지 말고, 필요한 안내는 JSON 아�
     `<span class="sk-gl" data-ch="채널"><span class="sk-gch">[채널]</span><span class="sk-gn">이름</span><span class="sk-gm">내용</span></span>` 로 바뀌고,
     나머지 줄은 `<span class="sk-gp">` 로 감싸져요. 채널 색은 `.sk-gl[data-ch="파티"] .sk-gch{color:…}` 처럼 CSS로 정해요. (`『[시스템]내용』` 처럼 이름 없이도 돼요)
     말풍선은 줄마다 채팅 한 줄이 되고, `[채널] 내용` 만 쓰면 말한 사람 이름이 들어가요(채널이 없으면 [일반]).
+    `[시스템]` 줄은 `:` 가 있어도 이름 없이 전부 내용으로 봐요.
+  - 서명을 맺음말(footer) 아래 맨 끝이 아니라 대화 바로 아래·맺음말 위에 두고 싶으면 `"options": {"creditAboveFooter": true}`.
 - 본문 상자에는 `sk-text` 클래스, 이름표에는 `sk-name` 클래스가 붙는다. CSS로 꾸밀 때 써라.
 
 **글자 값 (중괄호 2개)** — 몇 번이든 써도 되고, 속성 안에도 쓸 수 있다.
@@ -28895,7 +28897,7 @@ function normalizePack(raw,report){
     });
   }
   if(extraCss.length){pack.css+=(pack.css?'\n':'')+extraCss.join('\n');report.warn.push('템플릿 안의 <style>을 CSS 칸으로 옮겼어요');}
-  if(p.options&&typeof p.options==='object') pack.options={keepBubbleStyle:!!p.options.keepBubbleStyle,gameChat:!!p.options.gameChat};
+  if(p.options&&typeof p.options==='object') pack.options={keepBubbleStyle:!!p.options.keepBubbleStyle,gameChat:!!p.options.gameChat,creditAboveFooter:!!p.options.creditAboveFooter};
   if(p.settings&&typeof p.settings==='object'){
     const st={};
     if(p.settings.colors&&typeof p.settings.colors==='object')st.colors=p.settings.colors;
@@ -29043,8 +29045,8 @@ function gameChatify(el,speaker){
     const plain=tmp.textContent||'';
     if(!plain.trim()) return '<span class="sk-gp">\u200B</span>';
     let m=GC_RE.exec(plain);
-    /* 이름 자리에 숫자만 있으면(예: 3:15) 이름이 아니라 내용 */
-    if(m&&m[2]&&/^[\d\s]+$/.test(m[2])) m=[m[0],m[1],'',plain.replace(/^\s*『?\s*\[[^\]]*\]\s*/,'').replace(/\s*』\s*$/,'')];
+    /* 이름 자리에 숫자만 있거나(예: 3:15) [시스템] 줄이면 이름 없이 전부 내용 */
+    if(m&&m[2]&&(/^[\d\s]+$/.test(m[2])||m[1].trim()==='시스템')) m=[m[0],m[1],'',plain.replace(/^\s*『?\s*\[[^\]]*\]\s*/,'').replace(/\s*』\s*$/,'')];
     if(m&&(m[3]||m[2])){
       hit=true;
       const ch=m[1].trim();
@@ -29210,7 +29212,7 @@ function insertDeco(chat,pack,mode){
     box.appendChild(t.content);
     try{ applyDecoEdits(box,kind); }catch(_){}
     if(kind==='header')chat.insertBefore(box,chat.firstChild);
-    else{const credit=chat.querySelector(':scope > .credit');chat.insertBefore(box,credit||null);}
+    else{const credit=chat.querySelector(':scope > .credit');chat.insertBefore(box,(pack.options&&pack.options.creditAboveFooter)?null:(credit||null));}
   });
 }
 
@@ -29284,7 +29286,7 @@ function measureDeco(chat,el,w){
 function setDecoPad(chat,plan){
   const t=chat.style.paddingTop,b=chat.style.paddingBottom;
   chat.style.paddingTop=(plan.baseT+plan.hH)+'px';
-  chat.style.paddingBottom=(plan.baseB+plan.fH)+'px';
+  chat.style.paddingBottom=(plan.baseB+plan.fH+(plan.cH||0))+'px';
   chat.__skPad={t,b,adjT:chat.style.paddingTop,adjB:chat.style.paddingBottom};
 }
 function planNovelDeco(){
@@ -29301,7 +29303,8 @@ function planNovelDeco(){
   const win=chat.parentElement&&chat.parentElement.id==='novelWindow'?chat.parentElement:null;
   const n=s.novel,cols=Math.max(1,Number(n.cols)||1),gap=Number(n.gap)||0;
   const w=win&&win.offsetWidth?win.offsetWidth:(Number(s.layout.width)||440)*cols+gap*(cols-1);
-  const plan={header,footer,baseT,baseB,hH:header?measureDeco(chat,header,w):0,fH:footer?measureDeco(chat,footer,w):0};
+  const plan={header,footer,baseT,baseB,hH:header?measureDeco(chat,header,w):0,fH:footer?measureDeco(chat,footer,w):0,
+    creditAbove:!!(footer&&pack.options&&pack.options.creditAboveFooter),cH:0};
   setDecoPad(chat,plan);
   return plan;
 }
@@ -29321,10 +29324,30 @@ function placeNovelDeco(plan,final){
   };
   if(plan.header)hH=put(plan.header,plan.baseT);
   if(plan.footer){fH=plan.footer.offsetHeight||plan.fH;fH=put(plan.footer,Math.max(0,H-plan.baseB-plan.fH));}
-  if(!final&&(Math.abs(hH-plan.hH)>.5||Math.abs(fH-plan.fH)>.5)){
+  /* creditAboveFooter: 단 아래 서명 줄을 캔버스 맨 아래가 아니라 맺음말 바로 위로 옮기고,
+     그만큼 본문 아래 여백을 더 비운다. 캔버스 아래에 서명용으로 남겨 둔 띠는 없앤다. */
+  let cH=plan.cH||0;
+  if(plan.creditAbove&&win){
+    const canvas=win.parentElement,row=canvas&&canvas.querySelector(':scope > .novel-cols-footer');
+    cH=0;
+    if(row){
+      const c=ST().credit||{};
+      const gapC=Math.max(0,Number(c.gap!=null?c.gap:16)||0);
+      const rowH=Math.ceil(row.offsetHeight||0);
+      cH=rowH?rowH+gapC:0;
+      let padX=0;try{const fc=plan.footer&&plan.footer.firstElementChild;padX=fc?parseFloat(getComputedStyle(fc).paddingLeft)||0:0;}catch(_){}
+      row.style.boxSizing='border-box';row.style.paddingLeft=row.style.paddingRight=padX+'px';
+      row.style.bottom='auto';
+      row.style.top=(win.offsetTop+H-plan.baseB-plan.fH-rowH-6)+'px';
+      row.style.zIndex='6';
+      const ch=parseFloat(canvas.style.height)||0;
+      if(ch&&!row.__skBandCut){canvas.style.height=Math.max(0,ch-cH)+'px';row.__skBandCut=true;}
+    }
+  }
+  if(!final&&(Math.abs(hH-plan.hH)>.5||Math.abs(fH-plan.fH)>.5||Math.abs(cH-(plan.cH||0))>.5)){
     chat.querySelectorAll(':scope > .sk-novel-deco').forEach(e=>e.remove());
     clearNovelDeco(chat);
-    plan.hH=hH;plan.fH=fH;setDecoPad(chat,plan);
+    plan.hH=hH;plan.fH=fH;plan.cH=cH;setDecoPad(chat,plan);
     return true;
   }
   return false;
@@ -29467,7 +29490,7 @@ function currentPackForExport(includeSettings){
   const out={format:FORMAT,version:1,name:base.name,author:base.author,description:base.description||'',css:base.css||''};
   if(base.templates&&Object.keys(base.templates).length)out.templates=base.templates;
   if(base.assets&&Object.keys(base.assets).length)out.assets=base.assets;
-  if(base.options&&(base.options.keepBubbleStyle||base.options.gameChat)){out.options={};if(base.options.keepBubbleStyle)out.options.keepBubbleStyle=true;if(base.options.gameChat)out.options.gameChat=true;}
+  if(base.options&&(base.options.keepBubbleStyle||base.options.gameChat||base.options.creditAboveFooter)){out.options={};if(base.options.keepBubbleStyle)out.options.keepBubbleStyle=true;if(base.options.gameChat)out.options.gameChat=true;if(base.options.creditAboveFooter)out.options.creditAboveFooter=true;}
   if(includeSettings){const s=ST();out.settings={colors:clone(s.colors),layout:clone(s.layout)};['font','customSkin','msgSkinOpts','msgSkinTimes'].forEach(k=>delete out.settings.layout[k]);}
   else if(base.settings)out.settings=base.settings;
   return out;
