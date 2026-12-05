@@ -8116,6 +8116,7 @@ else setTimeout(__idleLoadRenderer,1200);
       /* 현재 선택된 글꼴과 이미지가 실제 미리보기에서 완전히 그려진 뒤 사본을 만든다.
          저장 과정에서 renderPreview/applyCanvas를 다시 호출하지 않는다. */
       try{if(document.fonts&&document.fonts.ready) await document.fonts.ready;}catch(_){ }
+      try{ if(window.__mkPhotoGradReady) await window.__mkPhotoGradReady(); }catch(_){ }
       await waitForImages(source);
       await twoFrames();
 
@@ -10855,6 +10856,7 @@ stage.addEventListener('touchend',e=>{
       if(!source) throw new Error('preview canvas unavailable');
       showSaving(message||'미리보기 그대로 저장 중...');
       try{if(document.fonts&&document.fonts.ready) await document.fonts.ready;}catch(_){ }
+      try{ if(window.__mkPhotoGradReady) await window.__mkPhotoGradReady(); }catch(_){ }
       await waitForImages(source);
       await nextPaint();
 
@@ -29728,6 +29730,224 @@ function buildSection(tries){
   sk.parentNode.insertBefore(sec,sk.nextSibling);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){buildSection();});else buildSection();
+})();
+</script>
+
+<!-- ===================================================================
+     moko photo gradient v1 — 사진 블럭 위에 색 그라데이션 깔기
+     · 배경 이미지 오버레이 그라데이션과 같은 설정: 색·진하기, 끝은 투명하게/끝 색, 방향, 각도, 경계 위치
+     · 메시지에 imgGrad={angle,fade,mid,from,to,op} 로 저장 (없으면 꺼짐). 원본 사진(m.image)은 그대로.
+     · 그라데이션은 사진 픽셀에 직접 구워서(src 를 구운 그림으로 바꿔) 그린다 →
+       미리보기 · PNG 저장 · 아이폰 저장(이미지 직접 그리기) · HTML 저장이 모두 같은 그림을 쓴다.
+     · 투명한 부분(PNG)은 그대로 투명 — 사진이 있는 곳에만 칠한다.
+     · 틀에 꽉 채워 잘린 사진은 '보이는 부분' 기준으로 그라데이션을 맞춘다.
+     =================================================================== -->
+<style id="moko-photo-grad-css">
+#mkImgGradField{grid-column:1 / -1;margin:2px 0 0!important;padding-top:10px;border-top:1px dashed var(--line,#E2E2E6)}
+#mkImgGradField .toggle{margin:0}
+#mkImgGradPanel{display:grid;grid-template-rows:0fr;opacity:0;margin-top:0;
+  transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1),opacity .22s ease,margin-top .3s ease}
+#mkImgGradPanel>.gp-inner{overflow:hidden;min-height:0}
+#mkImgGradPanel.open{grid-template-rows:1fr;opacity:1;margin-top:12px}
+#mkImgGradPanel:not(.open) .gp-inner *{pointer-events:none}
+#mkImgGradPanel .field{margin:0 0 12px}
+#mkImgGradPanel .colorgrid .field{margin:0}
+#mkImgGradPanel .colorgrid{grid-template-columns:1fr!important;gap:12px!important}
+#mkImgGradPreview::after{opacity:var(--mk-op,1)}
+#mkImgGradToField{transition:opacity .2s}
+#mkImgGradToField.off{opacity:.4;pointer-events:none}
+/* 사진 칸 — 길쭉한 사진이어도 칸을 넘지 않게 (사진은 칸 안에서 잘라 보여 줌) */
+html.mk #msgImgBody .msg-img-thumb{position:relative!important;max-height:240px;overflow:hidden}
+html.mk #msgImgBody .msg-img-thumb img{position:absolute!important;inset:0!important}
+/* 사진 설정이 길어지면 사진 칸 안에서 스크롤 (도구함처럼) */
+@media(min-width:861px){
+  #msgImgEditor:not([hidden]) #msgImgBody:not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+}
+.mobile-ui #mDock #msgImgBody:not([hidden]){max-height:min(44vh,420px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+</style>
+<script id="moko-photo-grad">
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const DEF={angle:180,fade:true,mid:50,from:'#000000',to:'#000000',op:60};
+const norm=g=>{ const o=Object.assign({},DEF,g||{});
+  o.angle=((Math.round(Number(o.angle)||0)%360)+360)%360;
+  o.mid=Math.max(10,Math.min(90,Math.round(Number(o.mid)||50)));
+  o.op=Math.max(0,Math.min(100,Math.round(Number(o.op))));
+  if(!Number.isFinite(o.op)) o.op=DEF.op;
+  o.fade=o.fade!==false;
+  if(!/^#[0-9A-Fa-f]{6}$/.test(String(o.from))) o.from=DEF.from;
+  if(!/^#[0-9A-Fa-f]{6}$/.test(String(o.to))) o.to=DEF.to;
+  return o; };
+const hexA=(hex,a)=>{ const n=parseInt(String(hex).slice(1),16); return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'; };
+/* 배경 오버레이 그라데이션과 같은 계산: 경계 위치 50 → 0%~100% 고르게 */
+function stops(g){ const a=Math.max(0,2*g.mid-100), b=Math.min(100,2*g.mid);
+  return {a,b,from:hexA(g.from,1),to:g.fade?hexA(g.from,0):hexA(g.to,1)}; }
+function cssGrad(g){ const s=stops(g); return 'linear-gradient('+g.angle+'deg,'+s.from+' '+s.a+'%,'+s.to+' '+s.b+'%)'; }
+
+/* ---------- 굽기 ---------- */
+const baked=new Map();     /* 메시지 id → {key,url} (마지막으로 다 구운 것) */
+const jobs=new Map();      /* 메시지 id → {key,timer,promise,resolve} */
+let rerenderT=0;
+const sig=s=>{ s=String(s||''); return s.length+':'+s.slice(0,48)+':'+s.slice(-48); };
+function keyOf(m){ const g=norm(m.imgGrad); const bx=window.__mkPhotoBox?window.__mkPhotoBox(m):null;
+  return [sig(m.image),g.angle,g.fade?1:0,g.mid,g.from,g.to,g.op,bx?bx.w+'x'+bx.h:'',m.imgPosX,m.imgPosY].join('|'); }
+function load(src){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src; }); }
+async function bake(m,key){
+  const img=await load(m.image);
+  const W=img.naturalWidth,H=img.naturalHeight; if(!W||!H) return null;
+  const g=norm(m.imgGrad);
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  const x=c.getContext('2d'); x.drawImage(img,0,0);
+  /* 그라데이션을 맞출 사각형: 틀에 꽉 채워 잘린 사진이면 보이는 부분, 아니면 사진 전체 */
+  let rx=0,ry=0,rw=W,rh=H;
+  const bx=window.__mkPhotoBox?window.__mkPhotoBox(m):null;
+  if(bx&&bx.w>0&&bx.h>0){
+    const s=Math.max(bx.w/W,bx.h/H); rw=Math.min(W,bx.w/s); rh=Math.min(H,bx.h/s);
+    const px=(m.imgPosX!=null?Number(m.imgPosX):50)/100, py=(m.imgPosY!=null?Number(m.imgPosY):50)/100;
+    rx=(W-rw)*px; ry=(H-rh)*py;
+  }
+  /* CSS linear-gradient 각도 → 캔버스 선 (0deg = 아래→위, 90deg = 왼→오) */
+  const t=g.angle*Math.PI/180, dx=Math.sin(t), dy=-Math.cos(t);
+  const L=Math.abs(rw*dx)+Math.abs(rh*dy), cx=rx+rw/2, cy=ry+rh/2;
+  const gr=x.createLinearGradient(cx-dx*L/2,cy-dy*L/2,cx+dx*L/2,cy+dy*L/2);
+  const s=stops(g); gr.addColorStop(s.a/100,s.from); gr.addColorStop(s.b/100,s.to);
+  x.globalCompositeOperation='source-atop'; x.globalAlpha=g.op/100;
+  x.fillStyle=gr; x.fillRect(0,0,W,H);
+  const jpg=/^data:image\/jpe?g/i.test(m.image);
+  const url=c.toDataURL(jpg?'image/jpeg':'image/png',jpg?0.93:undefined);
+  /* 바꿔 끼우기 전에 미리 풀어 둔다 — 안 그러면 다시 그릴 때 사진 높이가 0 으로 잡혀 캔버스가 잘린다 */
+  try{ const pre=await load(url); if(pre.decode) await pre.decode(); keep.set(m.id,pre); }catch(_){}
+  return url;
+}
+const keep=new Map();   /* 풀어 둔 그림을 붙잡아 둔다 (캐시에서 빠지지 않게) */
+function schedule(m,key){
+  const id=m.id; const j=jobs.get(id);
+  if(j&&j.key===key) return;
+  if(j){ clearTimeout(j.timer); }
+  let resolve; const promise=new Promise(r=>resolve=r);
+  const job={key,promise,resolve:null,timer:0};
+  job.resolve=resolve;
+  jobs.set(id,job);
+  job.timer=setTimeout(async()=>{
+    let url=null;
+    try{ url=await bake(m,key); }catch(e){ console.warn('photo gradient failed',e); }
+    if(jobs.get(id)!==job){ resolve(); return; }   /* 그새 설정이 또 바뀜 — 새 작업이 이어 받는다 */
+    jobs.delete(id);
+    if(url) baked.set(id,{key,url});
+    resolve();
+    clearTimeout(rerenderT); rerenderT=setTimeout(()=>{ try{ renderPreview(); }catch(_){} },0);
+  },90);
+}
+/* 저장 직전: 굽는 중인 게 있으면 끝날 때까지 기다렸다가 한 번 다시 그린다 */
+window.__mkPhotoGradReady=async function(){
+  if(!jobs.size) return;
+  for(let i=0;i<5&&jobs.size;i++) await Promise.all([...jobs.values()].map(j=>j.promise));
+  try{ renderPreview(); }catch(_){}
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+};
+const oldHTML=window.msgImgHTML;
+window.msgImgHTML=function(m){
+  let h=oldHTML.apply(this,arguments);
+  if(!h||!m||!m.image||!m.imgGrad) return h;
+  const key=keyOf(m), b=baked.get(m.id);
+  if(!b||b.key!==key) schedule(m,key);
+  /* 다 구운 게 있으면 그걸로 (설정을 끄는 중이면 굽기 전이라도 바로 원본) */
+  if(b) h=h.replace(/(<img\b[^>]*?\ssrc=")[^"]*(")/,'$1'+b.url+'$2');
+  return h;
+};
+
+/* ---------- 설정 칸 ---------- */
+function init(){
+  const body=$('msgImgBody'); if(!body||$('mkImgGradField')||typeof enhanceRange!=='function') return;
+  /* .colorrow 를 그대로 쓰되, 전체 색 칸 다시 그리기(refreshColorRows)가 이 칸을 state.colors 로 덮어쓰지 않게 */
+  window.refreshColorRows=function(){ document.querySelectorAll('.colorrow[data-color]').forEach(buildColorRow); };
+  const dirs=[[315,'↖','왼쪽 위 → 오른쪽 아래'],[0,'↑','아래 → 위'],[45,'↗','왼쪽 아래 → 오른쪽 위'],[270,'←','오른쪽 → 왼쪽'],null,[90,'→','왼쪽 → 오른쪽'],[225,'↙','오른쪽 위 → 왼쪽 아래'],[180,'↓','위 → 아래'],[135,'↘','오른쪽 아래 → 왼쪽 위']];
+  const crow=k=>'<div class="colorrow mk-grad-color" data-mk-grad-color="'+k+'"><span class="swatch"><input class="color-proxy" type="text" readonly inputmode="none" aria-label="색 선택"></span><input class="color-code-input" type="text" maxlength="7"></div>';
+  const f=document.createElement('div'); f.className='field'; f.id='mkImgGradField';
+  f.innerHTML='<div class="toggle"><div class="t-lb">그라데이션<small id="mkImgGradWho"></small><span>사진 위에 색을 한쪽으로 옅어지게 깔아요</span></div><label class="sw"><input id="mkImgGradOn" type="checkbox"><span class="track"></span></label></div>'
+    +'<div id="mkImgGradPanel"><div class="gp-inner">'
+    +'<div class="ov-grad-preview" id="mkImgGradPreview" aria-hidden="true"></div>'
+    +'<div class="field"><label class="lb">색</label>'+crow('from')+'</div>'
+    +'<div class="field"><label class="lb">진하기</label><div class="rangewrap"><input id="mkImgGradOp" type="range" value="60"><span class="val" id="mkImgGradOpV">60%</span></div></div>'
+    +'<div class="toggle" style="margin-bottom:12px"><div class="t-lb">끝은 투명하게<span>끄면 끝 색으로 이어져요</span></div><label class="sw"><input id="mkImgGradFade" type="checkbox" checked><span class="track"></span></label></div>'
+    +'<div class="field" id="mkImgGradToField"><label class="lb">끝 색</label>'+crow('to')+'</div>'
+    +'<div class="field"><label class="lb">방향</label><div class="grad-dirs" id="mkImgGradDirs">'
+    +dirs.map(d=>d?'<button data-ang="'+d[0]+'" title="'+d[2]+'" type="button">'+d[1]+'</button>':'<button class="gd-mid" disabled type="button">·</button>').join('')+'</div></div>'
+    +'<div class="colorgrid"><div class="field"><label class="lb">각도 미세 조정</label><div class="rangewrap"><input id="mkImgGradAngle" type="range" value="180"><span class="val" id="mkImgGradAngleV">180°</span></div></div>'
+    +'<div class="field"><label class="lb">경계 위치</label><div class="rangewrap"><input id="mkImgGradMid" type="range" value="50"><span class="val" id="mkImgGradMidV">50%</span></div></div></div>'
+    +'</div></div>';
+  const wh=body.querySelector('.mk-img-wh'); if(wh&&wh.parentNode===body) body.insertBefore(f,wh.nextSibling); else body.appendChild(f);
+  enhanceRange('mkImgGradOp','mkImgGradOpV',{min:0,max:100,step:1,nudge:5,suffix:'%'});
+  enhanceRange('mkImgGradAngle','mkImgGradAngleV',{min:0,max:360,step:1,nudge:5,suffix:'°'});
+  enhanceRange('mkImgGradMid','mkImgGradMidV',{min:10,max:90,step:1,nudge:1,suffix:'%'});
+
+  let draft=null;                 /* 다음에 넣을 사진용 */
+  const live=()=>{ try{ return liveImageMsg(); }catch(_){ return null; } };
+  const cur=()=>{ const m=live(); return m?{m,g:m.imgGrad||null}:{m:null,g:draft}; };
+  let undoArmed=true;
+  function put(patch){                       /* patch=null → 끄기 */
+    const c=cur();
+    const next=patch===null?null:norm(Object.assign({},c.g||{},patch));
+    if(c.m){
+      if(JSON.stringify(c.m.imgGrad||null)===JSON.stringify(next)) { sync(); return; }
+      if(undoArmed){ try{ pushUndo('사진 그라데이션'); }catch(_){} undoArmed=false; setTimeout(()=>{undoArmed=true;},600); }
+      if(next) c.m.imgGrad=next; else delete c.m.imgGrad;
+      try{ renderPreview(); }catch(_){}
+      try{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }catch(_){}
+    }else draft=next;
+    sync();
+  }
+  const setNum=(id,v,suffix)=>{ const r=$(id); if(r&&document.activeElement!==r) r.value=String(v);
+    const n=document.querySelector('.stepper input[data-stepper-for="'+id+'"]'); if(n&&document.activeElement!==n) n.value=String(v);
+    const t=$(id+'V'); if(t) t.textContent=v+(suffix||''); };
+  const setColor=(k,v)=>{ const row=f.querySelector('[data-mk-grad-color="'+k+'"]'); if(!row) return;
+    row.querySelector('.swatch').style.background=v; const p=row.querySelector('.color-proxy'); if(p&&document.activeElement!==p) p.value=v;
+    const t=row.querySelector('.color-code-input'); if(t&&document.activeElement!==t) t.value=v.toUpperCase(); };
+  function sync(){
+    const c=cur(), on=!!c.g, g=norm(c.g);
+    const who=$('mkImgGradWho'); if(who) who.textContent=c.m?' · 이 사진':'';
+    $('mkImgGradOn').checked=on;
+    $('mkImgGradPanel').classList.toggle('open',on);
+    $('mkImgGradFade').checked=g.fade;
+    $('mkImgGradToField').classList.toggle('off',g.fade);
+    setNum('mkImgGradOp',g.op,'%'); setNum('mkImgGradAngle',g.angle,'°'); setNum('mkImgGradMid',g.mid,'%');
+    setColor('from',g.from); setColor('to',g.to);
+    $('mkImgGradDirs').querySelectorAll('[data-ang]').forEach(b=>b.classList.toggle('on',g.angle===Number(b.dataset.ang)));
+    $('mkImgGradPreview').style.setProperty('--ovg',cssGrad(g)); $('mkImgGradPreview').style.setProperty('--mk-op',String(g.op/100));
+  }
+  $('mkImgGradOn').addEventListener('change',e=>put(e.target.checked?{}:null));
+  $('mkImgGradFade').addEventListener('change',e=>put({fade:e.target.checked}));
+  $('mkImgGradDirs').addEventListener('click',e=>{ const b=e.target.closest('[data-ang]'); if(b) put({angle:Number(b.dataset.ang)}); });
+  [['mkImgGradOp','op'],['mkImgGradAngle','angle'],['mkImgGradMid','mid']].forEach(([id,k])=>{
+    $(id).addEventListener('input',e=>put({[k]:Number(e.target.value)}));
+    const n=document.querySelector('.stepper input[data-stepper-for="'+id+'"]');
+    if(n) n.addEventListener('change',()=>put({[k]:Number($(id).value)}));
+  });
+  f.querySelectorAll('[data-mk-grad-color]').forEach(row=>{
+    const k=row.dataset.mkGradColor, p=row.querySelector('.color-proxy'), t=row.querySelector('.color-code-input');
+    p.addEventListener('input',()=>{ const v=String(p.value).toUpperCase(); if(/^#[0-9A-F]{6}$/.test(v)) put({[k]:v}); });
+    t.addEventListener('input',()=>{ let v=t.value.trim(); if(!v.startsWith('#')) v='#'+v; if(/^#[0-9A-Fa-f]{6}$/.test(v)) put({[k]:v.toUpperCase()}); });
+  });
+
+  /* 새로 넣는 사진 블럭에 초안 설정을 붙인다 */
+  const oldAdd=window.addImage;
+  if(typeof oldAdd==='function') window.addImage=function(){
+    const ids=new Set(state.messages.map(m=>m.id)), g=draft;
+    const r=oldAdd.apply(this,arguments);
+    const m=state.messages.find(x=>!ids.has(x.id)&&x.type==='image');
+    if(m&&g){ m.imgGrad=norm(g); try{ renderPreview(); }catch(_){} }
+    return r;
+  };
+  const oldReset=window.resetDraftImg;
+  if(typeof oldReset==='function') window.resetDraftImg=function(){ draft=null; const r=oldReset.apply(this,arguments); sync(); return r; };
+  const oldRefresh=window.refreshMsgImgEditor;
+  if(typeof oldRefresh==='function') window.refreshMsgImgEditor=function(){ const r=oldRefresh.apply(this,arguments); sync(); return r; };
+  const oldRender=window.renderPreview;
+  window.renderPreview=function(){ const r=oldRender.apply(this,arguments); try{ sync(); }catch(_){} return r; };
+  sync();
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(init,0)); else setTimeout(init,0);
 })();
 </script>
 
