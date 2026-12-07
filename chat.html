@@ -14957,11 +14957,9 @@ html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-top-grid>.fmt.fmt-
 .ts-theme-pop .tt-seg button{border:0;border-radius:8px;padding:7px 0;background:transparent;color:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .ts-theme-pop .tt-seg button.on{background:var(--card,#fff);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .ts-theme-pop .tt-tg{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-weight:700;cursor:pointer}
-.ts-theme-pop .tt-cols{display:flex;flex-wrap:wrap;gap:6px}
-.ts-theme-pop .tt-sw,.ts-theme-pop .tt-custom{position:relative;width:22px;height:22px;border-radius:50%;padding:0;cursor:pointer;
-  border:1px solid rgba(0,0,0,.18);box-sizing:border-box;flex:0 0 auto}
-.ts-theme-pop .tt-sw.on{box-shadow:0 0 0 2px var(--card,#fff),0 0 0 4px var(--accent,#4C7DF0)}
-.ts-theme-pop .tt-custom{background:conic-gradient(#f44,#fd4,#4d4,#4df,#44f,#f4f,#f44)!important;overflow:hidden}
+.ts-theme-pop .tt-colrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.ts-theme-pop .tt-col{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 10px;border-radius:10px;background:rgba(0,0,0,.05);font-weight:700;cursor:pointer}
+.ts-theme-pop .tt-pick{position:relative;width:28px;height:28px;border-radius:8px;border:1px solid rgba(0,0,0,.18);box-sizing:border-box;flex:0 0 auto;overflow:hidden}
 body.ts-theme-open #hexPicker{z-index:2147483001}
 .ts-font-pop button[aria-selected="true"]{font-weight:700;background:rgba(0,0,0,.05)}
 </style>
@@ -15206,7 +15204,6 @@ window.__textSticker={
 };
 
 /* ---------- 상자 꾸미기 (🎨): 모양 · 라운드 · 배경색 · 글씨색 ---------- */
-const TS_SW=['#111111','#FFFFFF','#8E8E93','#E5484D','#F5A524','#FFE55C','#46A758','#3E8DF0','#8E4EC6','#F48FB1'];
 let themePop=null, themeId='', themeT=0, themeUndo=true;
 function closeTheme(){ if(themePop){ themePop.remove(); themePop=null; } themeId=''; document.body.classList.remove('ts-theme-open'); }
 function themeCur(){ return window.__stickers&&themeId?window.__stickers.find(themeId):null; }
@@ -15226,7 +15223,6 @@ function syncTheme(){
   const rd=p.querySelector('#tsThemeRound'); if(rd) rd.checked=lk.round;
   [['bg',bg],['fg',fg]].forEach(([k,v])=>{
     const row=p.querySelector('[data-tcol="'+k+'"]'); if(!row) return;
-    row.querySelectorAll('[data-sw]').forEach(b=>b.classList.toggle('on',b.dataset.sw.toUpperCase()===String(v).toUpperCase()));
     const sw=row.querySelector('.swatch'); if(sw) sw.style.background=v;
     const px=row.querySelector('.color-proxy'); if(px&&document.activeElement!==px) px.value=v;
   });
@@ -15236,13 +15232,11 @@ function openTheme(id,anchor){
   if(themePop&&themeId===id){ closeTheme(); return; }
   closeTheme(); closeFontPick();
   const p=document.createElement('div'); p.className='st-edit-pop ts-theme-pop'; p.id='tsThemePop';
-  const colRow=(k,lb)=>'<div class="tt-lb">'+lb+'</div><div class="tt-cols" data-tcol="'+k+'">'
-    +TS_SW.map(c=>'<button type="button" class="tt-sw" data-sw="'+c+'" style="background:'+c+'" title="'+c+'"></button>').join('')
-    +'<span class="swatch tt-custom" title="다른 색"><input class="color-proxy" type="text" readonly inputmode="none" aria-label="다른 색"></span></div>';
+  const colRow=(k,lb)=>'<label class="tt-col" data-tcol="'+k+'"><span>'+lb+'</span><span class="swatch tt-pick" title="'+lb+' 고르기"><input class="color-proxy" type="text" readonly inputmode="none" aria-label="'+lb+'"></span></label>';
   p.innerHTML='<div class="sep-head"><b>상자 꾸미기</b><button type="button" class="sep-x" aria-label="닫기">\u00D7</button></div>'
     +'<div class="tt-lb">모양</div><div class="tt-seg"><button type="button" data-shape="lines">줄마다</button><button type="button" data-shape="box">네모 하나</button></div>'
     +'<label class="tt-tg"><span>라운드</span><span class="sw"><input id="tsThemeRound" type="checkbox"><span class="track"></span></span></label>'
-    +colRow('bg','배경색')+colRow('fg','글씨색');
+    +'<div class="tt-colrow">'+colRow('bg','배경색')+colRow('fg','글씨색')+'</div>';
   document.body.appendChild(p); themePop=p; themeId=id; document.body.classList.add('ts-theme-open');
   ['pointerdown','touchstart'].forEach(ev=>p.addEventListener(ev,e=>e.stopPropagation(),{passive:true}));
   p.querySelector('.sep-x').addEventListener('click',closeTheme);
@@ -15250,7 +15244,6 @@ function openTheme(id,anchor){
   p.querySelector('#tsThemeRound').addEventListener('change',e=>themeSet({tround:e.target.checked?'':false}));
   p.querySelectorAll('[data-tcol]').forEach(row=>{
     const k=row.dataset.tcol==='bg'?'tbg':'tfg';
-    row.querySelectorAll('[data-sw]').forEach(b=>b.addEventListener('click',()=>themeSet({[k]:b.dataset.sw})));
     const px=row.querySelector('.color-proxy');
     px.addEventListener('input',()=>{ const v=String(px.value).toUpperCase(); if(/^#[0-9A-F]{6}$/.test(v)) themeSet({[k]:v}); });
   });
