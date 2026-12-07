@@ -5235,6 +5235,11 @@ function applyBackgroundLayers(){
   image.style.filter=B.blur?'blur('+B.blur+'px)':'none';
   const rotation=Number(B.rotation)||0;
   const lw=image.offsetWidth||canvas.offsetWidth||1, lh=image.offsetHeight||canvas.offsetHeight||1;
+  /* 렌더 도중(장 나누기·비율 캔버스가 아직 크기를 정하기 전)에 재면 이전/임시 크기로 px 가 잡힌다.
+     다음 프레임에 크기가 달라졌으면 한 번 더 맞춘다. */
+  if(!hidden){ cancelAnimationFrame(image.__bgRecheck||0);
+    image.__bgRecheck=requestAnimationFrame(()=>{ const w2=image.offsetWidth||canvas.offsetWidth||1,h2=image.offsetHeight||canvas.offsetHeight||1;
+      if(Math.abs(w2-lw)>.5||Math.abs(h2-lh)>.5) applyBackgroundLayers(); }); }
   /* 블러는 레이어 가장자리를 반투명하게 번지게 해 비네팅을 만든다.
      블러 세기에 비례해 번짐 폭만큼 확대해서 가장자리를 캔버스 밖으로 밀어낸다. */
   const bgScale=B.blur?1+(B.blur*3)/Math.max(1,Math.min(lw,lh)):1;
@@ -5261,6 +5266,14 @@ function applyBackgroundLayers(){
 }
 const __applyCanvasRich=applyCanvas;
 applyCanvas=function(){__applyCanvasRich();applyBackgroundLayers();};
+/* 배경 이미지 크기(전체 보이기)·블러/회전 보정은 그 순간의 캔버스 크기로 px 를 계산한다.
+   장을 넘기거나 비율 캔버스 크기가 렌더 뒤에 바뀌면 이전 장(더 큰 캔버스)의 px 가 남아
+   미리보기에서 배경이 확대돼 보였다 → 배경 레이어 크기가 바뀔 때마다 다시 맞춘다. */
+(function(){try{
+  const el=document.getElementById('canvasBgImage'); if(!el||typeof ResizeObserver!=='function') return;
+  let last='';
+  new ResizeObserver(()=>{ const k=el.offsetWidth+'x'+el.offsetHeight; if(k===last) return; last=k; try{ applyBackgroundLayers(); }catch(_){} }).observe(el);
+}catch(_){}})();
 
 function updateMarginLinkButtons(){
   [['V',state.layout.linkV],['H',state.layout.linkH]].forEach(([k,on])=>{const b=document.getElementById('marginLink'+k+'Btn');if(b){b.classList.toggle('on',!!on);b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'🔗 연결됨':'🔗 연결';}});
