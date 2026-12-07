@@ -14546,7 +14546,7 @@ function renderStickers(){
         h.innerHTML='<button type="button" class="st-rot" title="드래그로 회전 \u00B7 두 번 누르면 0도로">\u21BB</button>'
           +'<button type="button" class="st-del" title="스티커 삭제">\u00D7</button>'
           +'<span class="st-rz" title="드래그로 크기 조절"></span>'
-          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-ttheme" title="상자 꾸미기 — 모양·라운드·배경색·글씨색" aria-label="상자 꾸미기">\uD83C\uDFA8</button><button type="button" class="st-tedit">\u270E 수정</button><button type="button" class="st-tinv">\u25D0 색 반전</button><button type="button" class="st-tfont" title="글꼴" aria-label="글꼴">Aa</button></span>'
+          +(s.kind==='text'?'<span class="st-tbar"><button type="button" class="st-ttheme" title="편집 — 모양·라운드·배경색·글씨색" aria-label="편집">\uD83C\uDFA8</button><button type="button" class="st-tedit">\u270E 수정</button><button type="button" class="st-tinv">\u25D0 색 반전</button><button type="button" class="st-tfont" title="글꼴" aria-label="글꼴">Aa</button></span>'
                           :'<span class="st-tbar"><button type="button" class="st-pedit">\u270E 수정</button></span>');
         box.appendChild(h);
         if(s.kind!=='text'){
@@ -14958,7 +14958,7 @@ html body.mobile-ui.m-tools-open #mDock#mDock#mDock .composer-top-grid>.fmt.fmt-
 .ts-theme-pop .tt-seg button.on{background:var(--card,#fff);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .ts-theme-pop .tt-tg{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-weight:700;cursor:pointer}
 .ts-theme-pop .tt-colrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.ts-theme-pop .tt-col{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 10px;border-radius:10px;background:rgba(0,0,0,.05);font-weight:700;cursor:pointer}
+.ts-theme-pop .tt-col{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
 .ts-theme-pop .tt-pick{position:relative;width:28px;height:28px;border-radius:8px;border:1px solid rgba(0,0,0,.18);box-sizing:border-box;flex:0 0 auto;overflow:hidden}
 body.ts-theme-open #hexPicker{z-index:2147483001}
 .ts-font-pop button[aria-selected="true"]{font-weight:700;background:rgba(0,0,0,.05)}
@@ -15233,7 +15233,7 @@ function openTheme(id,anchor){
   closeTheme(); closeFontPick();
   const p=document.createElement('div'); p.className='st-edit-pop ts-theme-pop'; p.id='tsThemePop';
   const colRow=(k,lb)=>'<label class="tt-col" data-tcol="'+k+'"><span>'+lb+'</span><span class="swatch tt-pick" title="'+lb+' 고르기"><input class="color-proxy" type="text" readonly inputmode="none" aria-label="'+lb+'"></span></label>';
-  p.innerHTML='<div class="sep-head"><b>상자 꾸미기</b><button type="button" class="sep-x" aria-label="닫기">\u00D7</button></div>'
+  p.innerHTML='<div class="sep-head"><b>편집</b><button type="button" class="sep-x" aria-label="닫기">\u00D7</button></div>'
     +'<div class="tt-lb">모양</div><div class="tt-seg"><button type="button" data-shape="lines">줄마다</button><button type="button" data-shape="box">네모 하나</button></div>'
     +'<label class="tt-tg"><span>라운드</span><span class="sw"><input id="tsThemeRound" type="checkbox"><span class="track"></span></span></label>'
     +'<div class="tt-colrow">'+colRow('bg','배경색')+colRow('fg','글씨색')+'</div>';
