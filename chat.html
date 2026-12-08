@@ -7977,6 +7977,7 @@ else setTimeout(__idleLoadRenderer,1200);
     for(let i=0;i<Math.min(cloneFlows.length,breakSets.length);i++){
       if(!breakSets[i].length) continue;
       insertLockedBreaks(cloneFlows[i],breakSets[i]);
+      try{ window.__mkKeepSpaces&&window.__mkKeepSpaces(cloneFlows[i]); }catch(_){}
       cloneFlows[i].style.setProperty('white-space','nowrap','important');
       /* 줄 위치는 위에서 삽입한 <br>가 고정한다.
          word-break/overflow-wrap은 원본 computed style을 그대로 둬서
@@ -10288,6 +10289,7 @@ stage.addEventListener('touchend',e=>{
       row.style.setProperty('max-width','none','important');
       row.style.setProperty('white-space','nowrap','important');
       row.style.setProperty('line-height','inherit','important');
+      row.__mkKeep=true;
       row.style.setProperty('text-indent','0','important');
       if(index===0&&firstLineIndent&&firstLineIndent!=='0px')
         row.style.setProperty('padding-left',firstLineIndent,'important');
@@ -10301,6 +10303,7 @@ stage.addEventListener('touchend',e=>{
         ||(line.frag.querySelector&&line.frag.querySelector('img,svg,canvas,video,picture,iframe,input')));
       if(!__hasVisible) row.appendChild(document.createElement('br'));
       cloneRoot.appendChild(row);
+      try{ window.__mkKeepSpaces&&window.__mkKeepSpaces(row); }catch(_){}
     });
   }
 
@@ -10419,6 +10422,7 @@ stage.addEventListener('touchend',e=>{
       }
       if(!breakSets[i].length) continue;
       insertLockedBreaks(cloneFlows[i],breakSets[i]);
+      try{ window.__mkKeepSpaces&&window.__mkKeepSpaces(cloneFlows[i]); }catch(_){}
       cloneFlows[i].style.setProperty('white-space','nowrap','important');
       /* 줄 위치는 위에서 삽입한 <br>가 고정한다.
          word-break/overflow-wrap은 원본 computed style을 그대로 둬서
@@ -30047,5 +30051,36 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 })();
 </script>
 
+<script id="mk-keep-spaces">
+/* 저장할 때 줄 위치를 고정하려고 글 상자를 white-space:nowrap 으로 바꾸는데,
+   nowrap 은 줄 맨 앞 띄어쓰기와 겹친 띄어쓰기를 하나로 줄여 버린다.
+   (미리보기는 pre-wrap 이라 띄어쓰기로 만든 들여쓰기가 보이는데 저장본에선 사라졌다)
+   → 줄 맨 앞의 띄어쓰기, 두 칸 이상 이어진 띄어쓰기를 같은 폭의 줄바꿈 없는 띄어쓰기(NBSP)로 바꾼다. */
+window.__mkKeepSpaces=function(root){
+  if(!root) return;
+  const BLOCK=/^(DIV|P|LI|UL|OL|BLOCKQUOTE|H[1-6]|PRE|TABLE|TR|TD|TH|DD|DT|DL)$/;
+  let lineStart=true;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,null);
+  let n=w.currentNode;
+  const visit=node=>{
+    if(node.nodeType===1){
+      if(node.tagName==='BR'||BLOCK.test(node.tagName)||node.dataset&&node.dataset.previewLockedLine) lineStart=true;
+      return;
+    }
+    let v=node.nodeValue; if(!v) return;
+    let out='';
+    for(const part of v.split('\n')){
+      if(out!=='') { out+='\n'; lineStart=true; }
+      let t=part;
+      if(lineStart) t=t.replace(/^[ \t]+/,m=>'\u00A0'.repeat(m.replace(/\t/g,'    ').length));
+      t=t.replace(/ {2,}/g,m=>'\u00A0'.repeat(m.length));
+      if(t.replace(/\u00A0/g,'').length) lineStart=false;
+      out+=t;
+    }
+    if(out!==v) node.nodeValue=out;
+  };
+  while((n=w.nextNode())) visit(n);
+};
+</script>
 </body>
 </html>
