@@ -8825,6 +8825,11 @@ document.addEventListener('change',scheduleAutosave,true);
   box-shadow:0 -10px 34px rgba(0,0,0,.20);border-top:1px solid var(--line);
   transition:height .18s ease,transform .18s ease;padding-bottom:env(safe-area-inset-bottom)}
 #mSheet.tall #mSheetPanel{height:82vh}
+#mSheet.custom:not(.minimized):not(.tall) #mSheetPanel{height:var(--m-sheet-h,46vh)}
+.mobile-ui.m-sheet-open:not(.m-sheet-min) .app-shell{padding-bottom:calc(var(--m-sheet-h,46vh) + 44px)!important}
+/* 스크롤하면 '설정 찾기'와 탭 제목 접기 */
+html.mk .mobile-ui #mSheet #mkFind,.mobile-ui #mSheet .tool-panel-head{max-height:90px;transition:max-height .2s ease,opacity .15s ease,margin .2s ease,padding .2s ease}
+html.mk .mobile-ui #mSheet.m-scrolled #mkFind,.mobile-ui #mSheet.m-scrolled .tool-panel-head{max-height:0!important;opacity:0!important;margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;overflow:hidden!important;pointer-events:none;border:0!important}
 #mSheet.minimized #mSheetPanel{height:48px;overflow:hidden}
 #mSheet.minimized #mSheetBody{visibility:hidden}
 #mSheetBar{flex:none;display:flex;align-items:center;gap:4px;padding:4px 6px 2px}
@@ -8952,27 +8957,40 @@ function buildChrome(){
   sheet.querySelector('#mSheetSize').onclick=()=>setSheetState(sheet.classList.contains('tall')?'half':'tall');
   sheet.querySelector('#mSheetMin').onclick=()=>setSheetState(sheet.classList.contains('minimized')?'half':'min');
 
-  /* 핸들 드래그: 위로 = 크게, 아래로 = 작게/닫기 · 최소화 상태 탭 = 복귀 */
+  /* 핸들 드래그: 손가락 따라 원하는 높이로 자유롭게 (정해진 단계 없음)
+     · 아주 낮게 내리면 최소화, 최소화 상태에서 탭 = 복귀
+     · 고른 높이는 이 기기에 기억 */
   (function(){
     const h=sheet.querySelector('#mSheetHandle'), p=sheet.querySelector('#mSheetPanel');
-    let sy=null,moved=false;
-    h.addEventListener('pointerdown',e=>{ sy=e.clientY; moved=false;
+    let sy=null,sh=0,moved=false,wasMin=false;
+    const MINH=120, maxH=()=>Math.max(MINH+40,(window.visualViewport?window.visualViewport.height:window.innerHeight)-56);
+    h.addEventListener('pointerdown',e=>{ sy=e.clientY; moved=false; wasMin=sheet.classList.contains('minimized');
+      sh=p.getBoundingClientRect().height;
       try{h.setPointerCapture(e.pointerId);}catch(_){} p.style.transition='none'; });
     h.addEventListener('pointermove',e=>{ if(sy==null) return;
-      const dy=e.clientY-sy; if(Math.abs(dy)>4) moved=true;
-      p.style.transform='translateY('+Math.max(-30,dy)+'px)'; });
+      const dy=e.clientY-sy; if(Math.abs(dy)>4) moved=true; if(!moved) return;
+      if(wasMin){ sheet.classList.remove('minimized'); document.body.classList.remove('m-sheet-min'); wasMin=false; sh=48; }
+      sheet.classList.remove('tall');
+      const hh=Math.max(48,Math.min(maxH(),sh-dy));
+      setSheetHeight(hh,false); });
     const end=e=>{
       if(sy==null) return;
-      const dy=e.clientY-sy; sy=null;
-      p.style.transition=''; p.style.transform='';
-      const min=sheet.classList.contains('minimized'), tall=sheet.classList.contains('tall');
-      if(!moved){ if(min) setSheetState('half'); return; }
-      if(min){ if(dy<-30) setSheetState('half'); else if(dy>50) closeSheet(); return; }
-      if(dy>70){ if(tall) setSheetState('half'); else setSheetState('min'); }
-      else if(dy<-70){ if(!tall) setSheetState('tall'); }
+      sy=null; p.style.transition='';
+      if(!moved){ if(sheet.classList.contains('minimized')) setSheetState('half'); return; }
+      const hh=p.getBoundingClientRect().height;
+      if(hh<MINH-20){ setSheetState('min'); return; }
+      setSheetHeight(Math.max(MINH,hh),true);
     };
     h.addEventListener('pointerup',end); h.addEventListener('pointercancel',end);
   })();
+
+  /* 도구 칸을 아래로 스크롤하면 위의 '설정 찾기'와 탭 제목을 접어서 쓸 자리를 넓힌다 (맨 위로 오면 다시 펼침) */
+  sheet.addEventListener('scroll',e=>{
+    const t=e.target; if(!t||!t.classList||!t.classList.contains('tool-panel-body')) return;
+    const fi=document.getElementById('mkFindInput');
+    if(fi&&document.activeElement===fi) return;
+    if(t.scrollTop>12) sheet.classList.add('m-scrolled'); else if(t.scrollTop<=2) sheet.classList.remove('m-scrolled');
+  },true);
 
   /* 저장 패널 퀵 액션 */
   const exBody=document.querySelector('#panel-export .tool-panel-body');
@@ -9047,9 +9065,23 @@ function dismissHint(){
 }
 
 /* ---------- 시트 열기/닫기/상태 ---------- */
+const M_SHEET_H_KEY='moko.mSheetH.v1';
+function setSheetHeight(px,remember){
+  const s=document.getElementById('mSheet'); if(!s) return;
+  px=Math.round(px);
+  s.classList.add('custom');
+  document.documentElement.style.setProperty('--m-sheet-h',px+'px');
+  if(remember){ try{ localStorage.setItem(M_SHEET_H_KEY,String(px)); }catch(_){} }
+}
 function setSheetState(st){
   const s=document.getElementById('mSheet'); if(!s) return;
   s.classList.remove('tall','minimized');
+  if(st==='half'){
+    /* 마지막으로 손으로 맞춘 높이가 있으면 그 높이로 */
+    let saved=0; try{ saved=Number(localStorage.getItem(M_SHEET_H_KEY))||0; }catch(_){}
+    const mx=(window.innerHeight||800)-56;
+    if(saved>=120) setSheetHeight(Math.min(saved,mx),false); else { s.classList.remove('custom'); document.documentElement.style.removeProperty('--m-sheet-h'); }
+  }else if(st==='tall'){ s.classList.remove('custom'); document.documentElement.style.removeProperty('--m-sheet-h'); }
   document.body.classList.remove('m-sheet-min');
   if(st==='tall') s.classList.add('tall');
   else if(st==='min'){ s.classList.add('minimized'); document.body.classList.add('m-sheet-min'); }
@@ -29792,15 +29824,69 @@ function readHash(){
   var t='';try{t=decodeURIComponent(h.slice(i+6));}catch(_){return null;}
   /* &q=1 : 다른 사이트 화면 위에 띄운 발췌기(티팟 스크립트)에서 보낸 것 — 폰 키보드가 튀어나오지 않게 커서를 옮기지 않는다 */
   quiet=/&q=1(&|$)/.test(h.slice(0,i+1));
+  auto=/&auto=1(&|$)/.test(h.slice(0,i+1));
   try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
   return t;
 }
-var quiet=false;
+var quiet=false, auto=false;
+/* &auto=1 (티팟 스크립트): '이름｜대사' 줄의 이름으로 멤버를 알아서 만들고(같은 이름 멤버 프리셋이 있으면 그 사진·색으로),
+   "" 자동 말풍선·이름표 삭제를 켜고, 글을 바로 블럭으로 추가한다. */
+function autoBubbles(text){
+  try{
+    var names=[];
+    text.split('\n').forEach(function(l){
+      if(!(window.__isNameLine&&window.__isNameLine(l)))return;
+      var m=/^\s*\[?([^\[\]｜|\n]{1,20})[｜|]/.exec(l); var n=m&&m[1].trim();
+      if(n&&names.indexOf(n)<0)names.push(n);
+    });
+    var added=0;
+    names.forEach(function(n){
+      if(state.members.some(function(x){return (x.name||'').trim()===n;}))return;
+      var p=(typeof presets!=='undefined'&&presets||[]).find(function(x){return (x.name||'').trim()===n;});
+      state.members.push(p
+        ?{id:uid(),presetId:p.id,name:p.name,image:p.image||null,color:p.color||'#424448',bubbleColor:p.bubbleColor||null,scriptHighlight:normalizeScriptHighlight(p.scriptHighlight),autoNamed:true}
+        :{id:uid(),presetId:null,name:n,image:null,color:'#424448',bubbleColor:null,scriptHighlight:null,autoNamed:true});
+      added++;
+    });
+    if(added){ try{renderMembers();renderSenders();renderMeSelect();}catch(_){} }
+    if(state.members.length){
+      [['autoQuoteOn','autoQuoteBubble'],['stripNameTagOn','stripSpeakerName']].forEach(function(k){
+        var cb=document.getElementById(k[0]); state[k[1]]=true; if(cb&&!cb.checked)cb.checked=true;
+      });
+    }
+    try{ if(typeof setMsgType==='function')setMsgType('text'); }catch(_){}
+    var ed=document.getElementById('msgContent');
+    ed.value=text;
+    addMessage();
+    try{ if(document.activeElement&&document.activeElement.blur)document.activeElement.blur(); }catch(_){}
+    try{ if(typeof window.toast==='function')window.toast(added?('멤버 '+added+'명을 추가하고 말풍선으로 넣었어요'):'긁은 글을 넣었어요'); }catch(_){}
+    return true;
+  }catch(e){ console.warn('auto bubbles failed',e); return false; }
+}
+/* 알아서 만든 멤버에 사진·색을 넣으면 같은 이름의 멤버 프리셋으로 저장 → 다음에 그 이름이 나오면 그대로 쓴다 */
+(function(){
+  var prev=window.addOrUpdateMember; if(typeof prev!=='function')return;
+  window.addOrUpdateMember=function(){
+    var id=(typeof editingMemberId!=='undefined')?editingMemberId:null;
+    var r=prev.apply(this,arguments);
+    try{
+      var m=id&&state.members.find(function(x){return x.id===id;});
+      if(m&&m.autoNamed&&(m.image||m.color!=='#424448'||m.bubbleColor)){
+        var nm=(m.name||'').trim();
+        var p=presets.find(function(x){return x.id===m.presetId;})||presets.find(function(x){return (x.name||'').trim()===nm;});
+        if(p){ p.name=m.name; p.image=m.image||null; p.color=m.color; p.bubbleColor=m.bubbleColor||null; m.presetId=p.id; persistPresets(); renderPresets(); }
+        else { addPreset(m.name,m.image,m.color,m.bubbleColor,m.scriptHighlight); m.presetId=presets[presets.length-1].id; }
+      }
+    }catch(_){}
+    return r;
+  };
+})();
 function insertText(text,tries){
   var ed=document.getElementById('msgContent');
   if(!ed||ed.dataset.richReady!=='1'){ if((tries||0)<100)setTimeout(function(){insertText(text,(tries||0)+1);},100); return; }
   text=String(text).replace(/\r\n?/g,'\n').replace(/ /g,' ').trim();
   if(!text)return;
+  if(auto&&autoBubbles(text))return;
   if(quiet){
     try{ var cur0=ed.value||''; ed.value=(cur0.trim()?cur0.replace(/\s+$/,'')+'\n\n':'')+text; ed.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){}
     try{ if(typeof window.toast==='function')window.toast('긁은 글을 작성창에 넣었어요'); }catch(_){}

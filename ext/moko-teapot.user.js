@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.0
-// @description  티팟에서 글을 긁으면 '대화 캡처' 옆에 발췌기 버튼이 떠요. 누르면 채팅 발췌기가 화면 위에 열리고 글이 바로 들어가요.
+// @version      1.1
+// @description  티팟에서 글을 긁으면 '대화 캡처' 옆에 [발췌] 버튼이 떠요. 누르면 채팅 발췌기가 화면 위에 열리고, 이름｜대사 줄은 멤버를 알아서 만들어 말풍선으로 들어가요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
 // @run-at       document-idle
@@ -15,9 +15,6 @@
   window.__mokoTeapot = true;
 
   var APP = 'https://mok0999.github.io/315/chat.html';
-  var ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
-
   /* ---------- 긁은 글 기억 (아이폰은 버튼을 누르는 순간 선택이 풀릴 수 있어서 미리 잡아 둔다) ---------- */
   var lastSel = '';
   function readSel() {
@@ -33,9 +30,9 @@
   }
 
   /* ---------- 발췌기 창 (티팟 화면 위에 전체로) ---------- */
-  var host = null, root = null, frame = null, tab = null, lastSent = '';
+  var host = null, root = null, frame = null, lastSent = '';
   function sendUrl(text) {
-    return APP + '#moko-send=' + Date.now() + '&q=1&text=' + encodeURIComponent(text);
+    return APP + '#moko-send=' + Date.now() + '&q=1&auto=1&text=' + encodeURIComponent(text);
   }
   function build() {
     if (host) return;
@@ -61,15 +58,6 @@
     });
     document.documentElement.appendChild(host);
 
-    /* 닫은 뒤에도 하던 작업으로 돌아갈 수 있게 오른쪽 끝에 작은 손잡이 */
-    tab = document.createElement('div');
-    tab.style.cssText = 'all:initial;position:fixed;right:0;top:42%;z-index:2147483645;display:none';
-    var tr = tab.attachShadow({ mode: 'open' });
-    tr.innerHTML = '<style>button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;'
-      + 'width:30px;height:44px;border-radius:12px 0 0 12px;background:#424448;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.22)}</style>'
-      + '<button type="button" aria-label="발췌기 다시 열기" title="발췌기 다시 열기">' + ICON + '</button>';
-    tr.querySelector('button').addEventListener('click', function () { open(''); });
-    document.documentElement.appendChild(tab);
   }
   var prevOverflow = '';
   function open(text) {
@@ -86,13 +74,11 @@
       document.documentElement.style.overflow = 'hidden';
     }
     host.style.display = 'block';
-    tab.style.display = 'none';
   }
   function close() {
     if (!host) return;
     host.style.display = 'none';
     document.documentElement.style.overflow = prevOverflow;
-    tab.style.display = frame && frame.getAttribute('src') ? 'block' : 'none';
   }
 
   /* ---------- 1) 글 긁으면 뜨는 '대화 캡처' 버튼 옆에 발췌기 버튼 ---------- */
@@ -110,10 +96,10 @@
     mine = document.createElement('div');
     mine.style.cssText = 'all:initial;position:fixed;z-index:2147483640;left:0;top:0;display:none';
     mineRoot = mine.attachShadow({ mode: 'open' });
-    mineRoot.innerHTML = '<style>button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:inline-flex;align-items:center;gap:6px;'
-      + 'padding:0 14px;border-radius:999px;background:#424448;color:#fff;font:700 14px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif;'
+    mineRoot.innerHTML = '<style>button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:inline-flex;align-items:center;justify-content:center;'
+      + 'min-height:40px;padding:0 20px;border-radius:999px;background:#424448;color:#fff;font:700 15px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif;'
       + 'box-shadow:0 2px 10px rgba(0,0,0,.18);white-space:nowrap}</style>'
-      + '<button type="button">' + ICON + '<span>발췌기</span></button>';
+      + '<button type="button">발췌</button>';
     var b = mineRoot.querySelector('button');
     /* 누르는 순간 선택이 풀리기 전에 글을 잡는다 */
     var grabbed = '';
@@ -133,15 +119,21 @@
     if (!pill || !pill.isConnected || pill.offsetParent === null) { pill = findPill(); }
     if (!pill) { if (mine) mine.style.display = 'none'; return; }
     if (!mine) makeMine();
-    var r = pill.getBoundingClientRect();
+    /* 눈에 보이는 하얀 알약은 버튼을 감싼 상자일 수 있어서, 버튼에 딱 맞게 감싼 부모가 있으면 그 크기로 맞춘다 */
+    var r = pill.getBoundingClientRect(), par = pill.parentElement;
+    if (par && par !== document.body) {
+      var pr = par.getBoundingClientRect();
+      if (pr.width >= r.width && pr.width - r.width < 64 && pr.height >= r.height && pr.height - r.height < 40) r = pr;
+    }
     var btn = mineRoot.querySelector('button');
-    btn.style.height = Math.round(r.height) + 'px';
+    var hh = Math.max(40, Math.round(r.height));
+    btn.style.height = hh + 'px';
     mine.style.display = 'block';
-    var w = btn.offsetWidth || 92;
+    var w = btn.offsetWidth || 80;
     var x = r.right + 8;
     if (x + w > window.innerWidth - 8) x = Math.max(8, r.left - 8 - w);   /* 오른쪽에 자리가 없으면 왼쪽에 */
     mine.style.left = Math.round(x) + 'px';
-    mine.style.top = Math.round(r.top) + 'px';
+    mine.style.top = Math.round(r.top + r.height / 2 - hh / 2) + 'px';
     loop();
   }
   function loop() { if (!raf) raf = requestAnimationFrame(place); }
@@ -164,7 +156,7 @@
       if (share) b.className = share.className;
       else b.style.cssText = 'height:32px;padding:0 10px;border-radius:6px;border:1px solid rgba(0,0,0,.15);background:#fff;font-size:14px';
       b.style.display = 'inline-flex'; b.style.alignItems = 'center'; b.style.gap = '6px';
-      b.innerHTML = ICON + '<span>발췌기</span>';
+      b.textContent = '발췌';
       b.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         var dd = e.currentTarget.closest('[role="dialog"]');
