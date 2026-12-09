@@ -29790,14 +29790,22 @@ function readHash(){
   if(h.indexOf('#moko-send=')!==0)return null;
   var i=h.indexOf('&text=');if(i<0)return null;
   var t='';try{t=decodeURIComponent(h.slice(i+6));}catch(_){return null;}
+  /* &q=1 : 다른 사이트 화면 위에 띄운 발췌기(티팟 스크립트)에서 보낸 것 — 폰 키보드가 튀어나오지 않게 커서를 옮기지 않는다 */
+  quiet=/&q=1(&|$)/.test(h.slice(0,i+1));
   try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
   return t;
 }
+var quiet=false;
 function insertText(text,tries){
   var ed=document.getElementById('msgContent');
   if(!ed||ed.dataset.richReady!=='1'){ if((tries||0)<100)setTimeout(function(){insertText(text,(tries||0)+1);},100); return; }
   text=String(text).replace(/\r\n?/g,'\n').replace(/ /g,' ').trim();
   if(!text)return;
+  if(quiet){
+    try{ var cur0=ed.value||''; ed.value=(cur0.trim()?cur0.replace(/\s+$/,'')+'\n\n':'')+text; ed.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){}
+    try{ if(typeof window.toast==='function')window.toast('긁은 글을 작성창에 넣었어요'); }catch(_){}
+    return;
+  }
   try{ ed.focus();
     var sel=window.getSelection(),r=document.createRange();
     r.selectNodeContents(ed);r.collapse(false);sel.removeAllRanges();sel.addRange(r);
@@ -29841,6 +29849,14 @@ function buildSection(tries){
    +'<details><summary>탬퍼몽키 설치 방법</summary><ol>'
    +'<li>탬퍼몽키 확장 프로그램이 없으면 먼저 설치</li>'
    +'<li>[탬퍼몽키로 설치] 누르고 나오는 화면에서 <b>설치</b></li>'
+   +'</ol></details>'
+   +'<p class="ms-desc" style="margin-top:12px"><b>티팟 전용 · 아이폰</b> — 티팟에서 글을 긁으면 [대화 캡처] 옆에 [발췌기] 버튼이 떠요. 누르면 티팟 화면 위에 발췌기가 열리고 글이 작성창에 들어가요.</p>'
+   +'<div class="ms-row"><a class="btn sm" href="'+BASE+'moko-teapot.user.js" target="_blank" rel="noopener">티팟 스크립트 설치</a></div>'
+   +'<details><summary>아이폰 설치 방법</summary><ol>'
+   +'<li>App Store에서 무료 앱 <b>Userscripts</b> 설치 후 한 번 열기</li>'
+   +'<li>설정 → 앱 → Safari → 확장 프로그램 → <b>Userscripts</b> 켜기, teapotchat.com <b>허용</b></li>'
+   +'<li>사파리에서 [티팟 스크립트 설치]를 열고, 주소창 옆 퍼즐(확장) 버튼 → Userscripts → <b>설치</b></li>'
+   +'<li>티팟을 새로 고치면 끝! (PC는 탬퍼몽키로도 같은 주소를 설치하면 돼요)</li>'
    +'</ol></details>'
    +'</div>';
   sk.parentNode.insertBefore(sec,sk.nextSibling);
