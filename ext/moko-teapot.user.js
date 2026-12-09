@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.1
+// @version      1.2
 // @description  티팟에서 글을 긁으면 '대화 캡처' 옆에 [발췌] 버튼이 떠요. 누르면 채팅 발췌기가 화면 위에 열리고, 이름｜대사 줄은 멤버를 알아서 만들어 말풍선으로 들어가요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -22,7 +22,7 @@
   }
   document.addEventListener('selectionchange', function () {
     var t = readSel();
-    if (t.trim()) lastSel = t;
+    if (t.trim()) { lastSel = t; preload(); }
   });
 
   function clean(t) {
@@ -30,7 +30,12 @@
   }
 
   /* ---------- 발췌기 창 (티팟 화면 위에 전체로) ---------- */
-  var host = null, root = null, frame = null, lastSent = '';
+  var host = null, root = null, frame = null, lastSent = '', frameReady = false, pending = '';
+  /* 글을 처음 긁는 순간 발췌기를 화면 뒤에서 미리 불러 둔다 → [발췌]를 누르면 바로 뜬다 */
+  function preload() {
+    build();
+    if (!frame.getAttribute('src')) frame.src = APP;
+  }
   function sendUrl(text) {
     return APP + '#moko-send=' + Date.now() + '&q=1&auto=1&text=' + encodeURIComponent(text);
   }
@@ -52,6 +57,10 @@
       + '<button class="nt" type="button">새 탭에서 열기</button></div>'
       + '<iframe allow="clipboard-read; clipboard-write; web-share; fullscreen" title="채팅 발췌기"></iframe></div>';
     frame = root.querySelector('iframe');
+    frame.addEventListener('load', function () {
+      frameReady = true;
+      if (pending) { var t = pending; pending = ''; frame.src = sendUrl(t); }
+    });
     root.querySelector('.x').addEventListener('click', close);
     root.querySelector('.nt').addEventListener('click', function () {
       window.open(lastSent ? sendUrl(lastSent) : APP, '_blank', 'noopener');
@@ -65,7 +74,9 @@
     text = clean(text);
     if (text) {
       lastSent = text;
-      frame.src = sendUrl(text);          /* 처음엔 발췌기를 불러오고, 그 뒤엔 주소 뒤쪽만 바뀌어 작성창에 이어서 들어간다 */
+      if (!frame.getAttribute('src')) frame.src = sendUrl(text);   /* 아직 안 불러왔으면 글과 함께 불러온다 */
+      else if (!frameReady) pending = text;                         /* 미리 불러오는 중이면 다 뜬 다음에 넣는다 */
+      else frame.src = sendUrl(text);                               /* 이미 떠 있으면 주소 뒤쪽만 바뀌어 이어서 들어간다 */
     } else if (!frame.getAttribute('src')) {
       frame.src = APP;
     }
