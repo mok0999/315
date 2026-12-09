@@ -11744,6 +11744,8 @@ requestAnimationFrame(syncCtrlScale);
 <style id="fmt-split-button-capsule">
 /* ===== 인용구 서식 ===== */
 .quote-fmt{display:block;border-left:3.5px solid #8A8F98;padding:4px 0 4px 17px;margin:3px 0}
+/* 들여쓰기를 켜도 인용구 안은 들여쓰지 않는다 */
+.t-inner .quote-fmt{text-indent:0!important}
 .fmt .qt{font-size:15px;line-height:1}
 /* ===== 미리보기 헤더: 확대·축소 버튼과 설명을 '미리보기' 글자 바로 옆 한 줄에 ===== */
 .preview-heading{flex-wrap:nowrap;align-items:center;position:relative}
@@ -15168,14 +15170,27 @@ async function bake(text,inv,opt){
 }
 
 /* ---------- 붙이기 / 수정 / 색 반전 ---------- */
+/* 마지막으로 쓴 꾸미기(모양·라운드·배경색·글씨색·색 반전·글꼴)를 이 브라우저에 기억해 두고
+   새 글 스티커에 그대로 쓴다. 문구는 기억하지 않는다. */
+const TS_LAST_KEY='moko.textStickerLook.v1';
+function loadLast(){ try{ const o=JSON.parse(localStorage.getItem(TS_LAST_KEY)||'null'); return o&&typeof o==='object'?o:{}; }catch(_){ return {}; } }
+function saveLast(st){ try{ const o={};
+  if(st.tshape==='box') o.tshape='box'; if(st.tround===false) o.tround=false;
+  if(/^#[0-9A-Fa-f]{6}$/.test(st.tbg||'')) o.tbg=st.tbg; if(/^#[0-9A-Fa-f]{6}$/.test(st.tfg||'')) o.tfg=st.tfg;
+  if(st.inv) o.inv=true; if(st.font) o.font=st.font;
+  localStorage.setItem(TS_LAST_KEY,JSON.stringify(o)); }catch(_){} }
 async function create(text){
-  const r=await bake(text,false,{font:TS_FONT,look:lookOf(null)});
+  const last=loadLast();
+  const lk={}; ['tshape','tround','tbg','tfg'].forEach(k=>{ if(k in last) lk[k]=last[k]; });
+  const inv=!!last.inv, font=last.font||TS_FONT;
+  const r=await bake(text,inv,{font,look:lookOf(lk)});
   const act=window.__photoStickerActions;
   if(!act||typeof act.add!=='function'){ T('스티커 기능을 불러오지 못했어요'); return; }
   await act.add(r.src,s=>{
     const c=document.getElementById('canvas');
     const cw=(c&&c.offsetWidth)||440, ch=(c&&c.offsetHeight)||620;
-    s.kind='text'; s.text=text; s.inv=false; s.round=false; s.font=TS_FONT;
+    s.kind='text'; s.text=text; s.inv=inv; s.round=false; s.font=font;
+    Object.assign(s,lk);
     s.w=s.w0=r.w; s.tw=r.w; s.nw=r.nw; s.nh=r.nh;
     s.x=Math.round((cw-r.w)/2); s.y=Math.round(ch*0.4-r.h/2);
   });
@@ -15186,6 +15201,7 @@ async function rebake(id,text,inv,font){
   const r=await bake(text,inv,{font:f,look:lookOf(s)});
   const k=(s.tw>0)?(s.w0/s.tw):1;
   s.text=text; s.inv=!!inv; s.font=f; s.tw=r.w;
+  saveLast(s);
   await api.replace(id,r.src,r.nw,r.nh,r.w*k);
 }
 window.__textSticker={
