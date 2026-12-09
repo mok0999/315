@@ -8392,6 +8392,8 @@ let __asTimer=null, __lastSavedJson='';
 function scheduleAutosave(){ clearTimeout(__asTimer); __asTimer=setTimeout(doAutosave,900); }
 async function doAutosave(){
   try{
+    /* 이전 작업 복원 여부를 아직 고르지 않았고 지금 글이 비어 있으면, 빈 상태로 이전 작업을 덮어쓰지 않는다 */
+    if(window.__mkRestorePending&&!(state.messages&&state.messages.length)) return;
     const snap=projectSnapshot();
     const j=JSON.stringify(snap);
     if(j===__lastSavedJson) return;
@@ -8424,9 +8426,9 @@ function showRestoreBar(saved){
   span.textContent='💾 이전 작업이 남아 있어요 — 메시지 '+msgs+'개 · 멤버 '+mems+'명'
     +(saved.__savedAt?' · '+relTime(saved.__savedAt):'');
   const b1=document.createElement('button'); b1.type='button'; b1.className='rb-primary'; b1.textContent='복원하기';
-  b1.onclick=()=>{ applyProject(saved); bar.remove(); toast('이전 작업을 복원했어요'); };
+  b1.onclick=()=>{ window.__mkRestorePending=false; (window.applyProject||applyProject)(saved); bar.remove(); toast('이전 작업을 복원했어요'); };
   const b2=document.createElement('button'); b2.type='button'; b2.textContent='새로 시작';
-  b2.onclick=()=>bar.remove();
+  b2.onclick=()=>{ window.__mkRestorePending=false; bar.remove(); scheduleAutosave(); };
   bar.append(span,b1,b2);
   document.body.appendChild(bar);
 }
@@ -8715,8 +8717,21 @@ document.addEventListener('change',scheduleAutosave,true);
   try{
     const saved=await storeGet();
     if(!saved) return;
-    const has=(saved.messages&&saved.messages.length)||(saved.members&&saved.members.length);
-    if(has&&!state.messages.length&&!state.members.length) showRestoreBar(saved);
+    if(document.readyState!=='complete') await new Promise(r=>window.addEventListener('load',r,{once:true}));
+    /* 이전 작업의 테마·설정·멤버는 바로 그대로 불러오고, 글(블럭)과 스티커만 비운다.
+       글까지 되살리고 싶으면 아래 '복원하기'. (그사이 들어온 글·멤버는 지키고 합친다) */
+    const hasText=(saved.messages&&saved.messages.length)||(saved.stickers&&saved.stickers.length);
+    if(hasText) window.__mkRestorePending=true;
+    try{
+      const d=JSON.parse(JSON.stringify(saved));
+      d.messages=state.messages; d.stickers=state.stickers||[];
+      const names=new Set((d.members||[]).map(m=>(m.name||'').trim()));
+      d.members=(d.members||[]).concat((state.members||[]).filter(m=>!names.has((m.name||'').trim())));
+      (window.applyProject||applyProject)(d);
+      try{ if(typeof renderPreview==='function') renderPreview(); }catch(_){}
+    }catch(e){ console.warn('settings restore failed',e); }
+    if(hasText&&!state.messages.length) showRestoreBar(saved);
+    else window.__mkRestorePending=false;
   }catch(_){}
 })();
 
