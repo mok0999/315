@@ -9750,11 +9750,13 @@ stage.addEventListener('touchend',e=>{
   function roundedPath(ctx,x,y,w,h,r){
     const [tl,tr,br,bl]=r;
     ctx.beginPath();
+    /* 모서리는 진짜 원호(arcTo)로 — 2차 곡선은 반지름이 클수록 네모에 가까운 '불룩한' 모양이 돼서
+       동그란 프로필(50%)이 저장본에서 둥근 네모처럼 보였다 */
     ctx.moveTo(x+tl,y);
-    ctx.lineTo(x+w-tr,y); if(tr) ctx.quadraticCurveTo(x+w,y,x+w,y+tr);
-    ctx.lineTo(x+w,y+h-br); if(br) ctx.quadraticCurveTo(x+w,y+h,x+w-br,y+h);
-    ctx.lineTo(x+bl,y+h); if(bl) ctx.quadraticCurveTo(x,y+h,x,y+h-bl);
-    ctx.lineTo(x,y+tl); if(tl) ctx.quadraticCurveTo(x,y,x+tl,y);
+    ctx.lineTo(x+w-tr,y); if(tr) ctx.arcTo(x+w,y,x+w,y+tr,tr);
+    ctx.lineTo(x+w,y+h-br); if(br) ctx.arcTo(x+w,y+h,x+w-br,y+h,br);
+    ctx.lineTo(x+bl,y+h); if(bl) ctx.arcTo(x,y+h,x,y+h-bl,bl);
+    ctx.lineTo(x,y+tl); if(tl) ctx.arcTo(x,y,x+tl,y,tl);
     ctx.closePath();
   }
   function collectImageOverlays(clone,width,height){
