@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.7.1
+// @version      1.9
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -84,16 +84,19 @@
       + '.bar b{flex:1;font-size:15px;letter-spacing:-.01em}'
       + 'button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 12px;border-radius:17px;background:#F1F1F1;font:inherit;font-size:13px;color:inherit}'
       + 'button.x{width:34px;padding:0;font-size:20px;font-weight:400}'
-      + 'iframe{flex:1 1 auto;width:100%;border:0;background:#fff}'
+      + '.fw{flex:1 1 auto;position:relative;overflow:hidden;background:#fff}'
+      + 'iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}'
       + '</style>'
       + '<div class="wrap"><div class="bar"><button class="x" type="button" aria-label="닫기">×</button><b>채팅 발췌기</b>'
       + '<button class="nt" type="button">새 탭에서 열기</button></div>'
-      + '<iframe allow="clipboard-read; clipboard-write; web-share; fullscreen" title="채팅 발췌기"></iframe></div>';
+      + '<div class="fw"><iframe allow="clipboard-read; clipboard-write; web-share; fullscreen" title="채팅 발췌기"></iframe></div></div>';
     frame = root.querySelector('iframe');
     frame.addEventListener('load', function () {
       frameReady = true;
-      if (pending) { var t = pending; pending = ''; frame.src = sendUrl(t); }
+      if (pending) { var t = pending; pending = ''; if (wantLook()) postSend(t); else frame.src = sendUrl(t); }
     });
+    fitFrame();
+    window.addEventListener('resize', fitFrame);
     root.querySelector('.x').addEventListener('click', close);
     root.querySelector('.nt').addEventListener('click', function () {
       window.open(lastSent ? sendUrl(lastSent) : APP, '_blank', 'noopener');
@@ -101,13 +104,47 @@
     document.documentElement.appendChild(host);
 
   }
+  /* (PC) 티팟 화면을 확대해 쓰고 있으면 안에 띄운 발췌기도 같이 커져서 3단이 2단으로 무너진다.
+     발췌기는 확대 전 크기(100%)로 펼친 다음 화면에 맞게 줄여서 보여 준다. 모바일은 손대지 않는다. */
+  var ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  function pageZoom() {
+    if (!(window.matchMedia && window.matchMedia('(pointer:fine)').matches)) return 1;
+    var css = 1;
+    try { css = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; } catch (_) {}
+    var z = 1, r = window.outerWidth && window.innerWidth ? window.outerWidth / window.innerWidth : 1;
+    var best = ZOOMS.reduce(function (a, b) { return Math.abs(b - r) < Math.abs(a - r) ? b : a; }, 1);
+    if (Math.abs(best - r) < 0.03) z = best;
+    return z * css;
+  }
+  function fitFrame() {
+    if (!frame) return;
+    var z = pageZoom();
+    if (Math.abs(z - 1) < 0.02) { frame.style.width = frame.style.height = frame.style.transform = ''; return; }
+    frame.style.width = (100 * z) + '%';
+    frame.style.height = (100 * z) + '%';
+    frame.style.transform = 'scale(' + (1 / z) + ')';
+  }
+  function wantLook() {
+    return typeof skinCfg !== 'undefined' && skinCfg && skinCfg.quote && skinCfg.sendLook !== false && window.matchMedia && window.matchMedia('(pointer:fine)').matches;
+  }
+  function postSend(text) {
+    buildLook().then(function (look) {
+      try { frame.contentWindow.postMessage({ type: 'moko-send', text: narrMark(text, look), look: look }, 'https://mok0999.github.io'); } catch (_) { frame.src = sendUrl(text); }
+    });
+  }
   var prevOverflow = '';
   function open(text) {
+    fitFrame();
     build();
     text = clean(text);
     if (text) {
       lastSent = text;
-      if (!frame.getAttribute('src')) frame.src = sendUrl(text);   /* 아직 안 불러왔으면 글과 함께 불러온다 */
+      if (wantLook()) {   /* (PC) 관리자 창에서 꾸민 모양을 글과 함께 보낸다 */
+        if (!frame.getAttribute('src')) { frame.src = APP; pending = text; }
+        else if (!frameReady) pending = text;
+        else postSend(text);
+      }
+      else if (!frame.getAttribute('src')) frame.src = sendUrl(text);   /* 아직 안 불러왔으면 글과 함께 불러온다 */
       else if (!frameReady) pending = text;                         /* 미리 불러오는 중이면 다 뜬 다음에 넣는다 */
       else frame.src = sendUrl(text);                               /* 이미 떠 있으면 주소 뒤쪽만 바뀌어 이어서 들어간다 */
     } else if (!frame.getAttribute('src')) {
@@ -280,12 +317,41 @@
     typoOn: false, fs: 16, lh: 1.7, ls: 0, radius: 14, bpy: 9, bpx: 13, nameSize: 13, indent: false,
     names: {}
   };
-  var skinCfg = jload(SKIN_KEY);
-  Object.keys(DEF).forEach(function (k) { if (skinCfg[k] == null && DEF[k] != null) skinCfg[k] = (k === 'names' ? {} : DEF[k]); });
-  if (skinCfg.bubble === '#FFFFFF' && !skinCfg.__v15) skinCfg.bubble = DEF.bubble;   /* 1.4 기본값(흰색)이었으면 발췌기 기본으로 */
-  skinCfg.__v15 = 1;
-  if (!FONTS.some(function (f) { return f.id === skinCfg.font; })) skinCfg.font = '';   /* 목록에서 빠진 글꼴은 기본으로 */
-  function skinSave() { jsave(SKIN_KEY, skinCfg); }
+  function fill(c) {
+    Object.keys(DEF).forEach(function (k) { if (c[k] == null && DEF[k] != null) c[k] = (k === 'names' ? {} : DEF[k]); });
+    if (c.sendLook == null) c.sendLook = true;
+    if (!FONTS.some(function (f) { return f.id === c.font; })) c.font = '';   /* 목록에서 빠진 글꼴은 기본으로 */
+    return c;
+  }
+  var globalCfg = jload(SKIN_KEY);
+  if (globalCfg.bubble === '#FFFFFF' && !globalCfg.__v15) globalCfg.bubble = DEF.bubble;   /* 1.4 기본값(흰색)이었으면 발췌기 기본으로 */
+  globalCfg.__v15 = 1;
+  fill(globalCfg);
+  /* 채팅방마다 따로: '모든 채팅방 같은 설정'을 끈 방은 자기 설정 묶음을 갖는다.
+     멤버(이름별 인장·색·별명)와 관리자 창 상태는 모든 방이 함께 쓴다. */
+  var ROOMS_KEY = 'moko.teapotRooms.v1', SHARED = ['names', 'ui', '__v15'];
+  var rooms = jload(ROOMS_KEY);
+  function roomId() { var m = /\/chat\/([^\/?#]+)/.exec(location.pathname); return m ? m[1] : ''; }
+  var curRoom = roomId();
+  function roomOwn() { return !!(curRoom && rooms[curRoom]); }
+  function activeCfg() {
+    if (!roomOwn()) return globalCfg;
+    var c = fill(JSON.parse(JSON.stringify(rooms[curRoom])));
+    SHARED.forEach(function (k) { c[k] = globalCfg[k]; });
+    if (!c.names) c.names = globalCfg.names = globalCfg.names || {};
+    return c;
+  }
+  var skinCfg = activeCfg();
+  function skinSave() {
+    if (roomOwn() && skinCfg !== globalCfg) {
+      var own = {};
+      Object.keys(skinCfg).forEach(function (k) { if (SHARED.indexOf(k) < 0) own[k] = skinCfg[k]; });
+      rooms[curRoom] = own; jsave(ROOMS_KEY, rooms);
+      SHARED.forEach(function (k) { globalCfg[k] = skinCfg[k]; });
+    }
+    jsave(SKIN_KEY, globalCfg);
+  }
+  function bgKey() { return roomOwn() ? 'bg:' + curRoom : 'bg'; }
   var avatars = jload(AV_KEY);   /* { 이름: dataURL } */
   var HEX = /^#[0-9a-f]{6}$/i;
   function hex(v, d) { return HEX.test(v || '') ? v : d; }
@@ -298,8 +364,8 @@
       r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
     });
   }
-  function bgGet() { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').get('bg'); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; }); }).catch(function () { return null; }); }
-  function bgSet(blob) { return idb().then(function (db) { return new Promise(function (res) { var t = db.transaction('kv', 'readwrite'); if (blob) t.objectStore('kv').put(blob, 'bg'); else t.objectStore('kv').delete('bg'); t.oncomplete = function () { res(); }; t.onerror = function () { res(); }; }); }).catch(function () {}); }
+  function bgGet() { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').get(bgKey()); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; }); }).catch(function () { return null; }); }
+  function bgSet(blob) { return idb().then(function (db) { return new Promise(function (res) { var t = db.transaction('kv', 'readwrite'); var k = bgKey(); if (blob) t.objectStore('kv').put(blob, k); else t.objectStore('kv').delete(k); t.oncomplete = function () { res(); }; t.onerror = function () { res(); }; }); }).catch(function () {}); }
 
   /* --- 배경: 채팅 스크롤 영역을 감싸는 흰 판 안쪽 맨 뒤에 (색상 / 그라데이션 / 이미지 중 하나) --- */
   var bgLayer = null, bgImg = null, bgUrl = '';
@@ -402,9 +468,9 @@
   var KANA = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F々〆ヵヶ]/, HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   /* 문단 → html. 괄호·따옴표 구간은 글자 단위로 따라가며 색을 입힌다 (태그를 넘어가도 이어짐) */
-  function paraHTML(p, skipName) {
+  function paraHTML(p, skipName, who) {
     var st = { par: 0, q: false }, out = [], first = true;
-    var pc = hex(skinCfg.paren, DEF.paren), qc = hex(skinCfg.dq, DEF.dq);
+    var pc = hex(who && mem(who).paren, hex(skinCfg.paren, DEF.paren)), qc = hex(skinCfg.dq, DEF.dq);
     /* 한자는 가나가 같은 문단에 있으면 일본어, 없으면 중국어로 본다 (발췌기와 같은 규칙) */
     var hasKana = KANA.test(p.textContent || ''), wantCjk = !!(skinCfg.fontJa || skinCfg.fontZh);
     function lang(ch) {
@@ -587,7 +653,7 @@
           row.__sig = sig;
           row.className = 'moko-r' + (cont ? ' cont' : '');
           if (name) row.setAttribute('data-name', dispName(name)); else row.removeAttribute('data-name');
-          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, !!name) }, cont);
+          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, !!name, name) }, cont);
         }
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
         prev = name;
@@ -668,10 +734,80 @@
     document.documentElement.appendChild(host2);
   }
 
+  /* 발췌기 글꼴 칸에 들어가는 값 (발췌기 글꼴 목록과 같은 문자열이어야 거기서도 불러온다) */
+  var FONT_V = {"pretendard": "'Pretendard',-apple-system,'Malgun Gothic',sans-serif", "notosanskr": "'Noto Sans KR',sans-serif", "nanummyeongjo": "'Nanum Myeongjo',serif", "kopubbatang": "'KoPub Batang',serif", "gowundodum": "'Gowun Dodum',sans-serif", "freesentation": "'Freesentation',sans-serif", "paperlogy": "'Paperlogy',sans-serif", "ongleip": "'OngleipParkDahyeon',sans-serif", "chosunsm": "'ChosunSm',serif", "gulim": "'Gulim','굴림',sans-serif", "mona12": "'Mona12',sans-serif", "system": "-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif"};
+  function fontForApp() {
+    if (skinCfg.font === 'custom') { var c = String(skinCfg.custom || '').trim().replace(/['"\\]/g, ''); return c ? "'" + c + "',sans-serif" : ''; }
+    return FONT_V[skinCfg.font] || '';
+  }
+  var bgDataUrl = '', bgDataFor = '';
+  function bgData() {
+    if (!bgUrl) return Promise.resolve('');
+    if (bgDataFor === bgUrl) return Promise.resolve(bgDataUrl);
+    return bgGet().then(function (b) {
+      if (!b) return '';
+      return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { bgDataUrl = String(fr.result || ''); bgDataFor = bgUrl; res(bgDataUrl); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); });
+    });
+  }
+  /* 관리자 창에서 꾸민 모양을 발췌기로 넘길 꾸러미 */
+  function buildLook() {
+    var C = skinCfg, bm = C.bgMode || 'none';
+    return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
+      return {
+        mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
+        indent: !!C.indent, nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
+        font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
+        bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
+        paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
+        bg: { mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
+        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: !!m.me }; })
+      };
+    });
+  }
+  /* 지문 글자 색이 대사 글자 색과 다르면 지문 문단만 [#색]…[/] 로 감싸서 보낸다 (발췌기의 부분 글자 색 표시) */
+  function narrMark(text, look) {
+    if (!look || !look.narr || look.narr.toUpperCase() === String(look.text).toUpperCase()) return text;
+    return String(text).split(/\n{2,}/).map(function (p) {
+      if (!p.trim() || /^\s*[^｜|\n]{1,24}[｜|]/.test(p)) return p;
+      return '[' + look.narr.toUpperCase() + ']' + p + '[/]';
+    }).join('\n\n');
+  }
+
+  /* 방 설정 켜기·끄기 / 방이 바뀌었을 때 */
+  function reloadRoom() {
+    skinCfg = activeCfg();
+    if (bgUrl) { URL.revokeObjectURL(bgUrl); bgUrl = ''; }
+    bgDataFor = '';
+    return bgGet().then(function (b) { if (b) bgUrl = URL.createObjectURL(b); applySkin(); applyTab(); syncPane(); });
+  }
+  function setRoomOwn(on) {
+    if (!curRoom) return Promise.resolve();
+    if (on && !rooms[curRoom]) {
+      /* 지금 전체 설정을 그대로 복사해서 이 방 설정으로 시작 (배경 사진도) */
+      var own = {}; Object.keys(globalCfg).forEach(function (k) { if (SHARED.indexOf(k) < 0) own[k] = JSON.parse(JSON.stringify(globalCfg[k])); });
+      return bgGet().then(function (b) {
+        rooms[curRoom] = own; jsave(ROOMS_KEY, rooms);
+        return b ? bgSet(b) : null;
+      }).then(reloadRoom);
+    }
+    if (!on && rooms[curRoom]) {
+      var k = curRoom;
+      return bgSet(null).then(function () { delete rooms[k]; jsave(ROOMS_KEY, rooms); return reloadRoom(); });
+    }
+    return Promise.resolve();
+  }
+  function watchRoom() {
+    var r = roomId();
+    if (r === curRoom) return;
+    var had = roomOwn();
+    curRoom = r;
+    if (had || roomOwn()) reloadRoom(); else if (paneOpen) syncPane();
+  }
+
   function applySkin() { applyBg(); applyFont(); quoteCss(); scanQuotes(); }
 
   /* --- 관리자 창 --- */
-  var pane = null, fab = null, fabRoot = null, tab = 'bubble', paneOpen = false, hideTimer = 0;
+  var pane = null, fab = null, fabRoot = null, tab = 'cut', paneOpen = false, hideTimer = 0;
   var GRADS = [
     ['#FBD3E9', '#BB377D'], ['#E0C3FC', '#8EC5FC'], ['#FDFCFB', '#E2D1C3'], ['#A1C4FD', '#C2E9FB'],
     ['#FFECD2', '#FCB69F'], ['#D4FC79', '#96E6A1'], ['#CFD9DF', '#E2EBF0'], ['#2B2D42', '#8D99AE']
@@ -712,7 +848,7 @@
   var CSS = ''
     + ':host{all:initial}'
     + '*{box-sizing:border-box}'
-    + '.p{width:344px;display:flex;flex-direction:column;max-height:calc(100vh - 96px);border-radius:22px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);'
+    + '.p{width:360px;display:flex;flex-direction:column;max-height:calc(100vh - 96px);border-radius:22px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);'
     + 'color:#2B2C30;font:500 13px/1.45 ' + UI_FONT + ';letter-spacing:-.01em;box-shadow:0 24px 60px rgba(20,20,30,.18),0 4px 14px rgba(20,20,30,.08),0 0 0 1px rgba(20,20,30,.06);'
     + 'opacity:0;transform:translateY(12px) scale(.96);transform-origin:100% 100%;transition:opacity .22s ease,transform .32s cubic-bezier(.2,.9,.25,1)}'
     + '.p.show{opacity:1;transform:none}'
@@ -799,7 +935,12 @@
     + '.sp .sw-c{width:28px;height:28px;border-radius:50%}'
     + '.sp .btn{height:30px;padding:0 10px;font-size:12px}'
     + '.empty{color:#9A9CA3;font-size:12px;padding:14px 0;text-align:center}'
-    + '.tabs button{font-size:12.5px}'
+    + '.tabs button{font-size:12px;padding:0 2px}'
+    + '.room{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:14px;background:#F6F6F8}'
+    + '.room-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#C7C7CC;box-shadow:0 0 0 3px rgba(199,199,204,.25);transition:background .2s,box-shadow .2s}'
+    + '.room-dot.own{background:#7BD88F;box-shadow:0 0 0 3px rgba(123,216,143,.25)}'
+    + '.room-t{min-width:0;display:flex;flex-direction:column}.room-t small{font-size:11px;color:#9A9CA3}.room-t b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.card{margin-top:8px;padding:2px 14px;border-radius:16px;background:#F6F6F8}'
     + '.btn.ghost{background:transparent;color:#8B8D93;font-weight:600;font-size:12px;height:32px}.btn.ghost:hover{background:#F3F3F5;color:#2B2C30}'
     /* 멤버 */
     + '.mem{border-radius:14px;transition:background .2s,box-shadow .2s}.mem+.mem{margin-top:4px}'
@@ -864,8 +1005,16 @@
       + '<div class="hd"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>'
       + '<span class="ttl"><b>관리자 창</b><small>이 브라우저의 티팟에만 적용돼요</small></span>'
       + '<button class="x" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
-      + '<div class="tabs"><i class="tab-ind"></i><button type="button" data-t="bubble">말풍선</button><button type="button" data-t="mem">멤버</button><button type="button" data-t="font">글꼴</button><button type="button" data-t="bg">배경</button><button type="button" data-t="tab">탭</button></div>'
+      + '<div class="tabs"><i class="tab-ind"></i><button type="button" data-t="cut">발췌</button><button type="button" data-t="bubble">말풍선</button><button type="button" data-t="mem">멤버</button><button type="button" data-t="font">글꼴</button><button type="button" data-t="bg">배경</button><button type="button" data-t="tab">탭</button></div>'
       + '<div class="bd">'
+      /* 발췌 */
+      + '<div class="sec" data-s="cut">'
+      + '<div class="room"><span class="room-dot" id="roomDot"></span><span class="room-t"><small>지금 채팅방</small><b id="roomName"></b></span></div>'
+      + '<label class="hero" id="heroAll"><span class="it-l"><b>모든 채팅방 같은 설정</b><small id="allDesc"></small></span><input type="checkbox" class="sw" id="allSame"></label>'
+      + '<div class="card">' + tog('sendLook', '발췌할 때 꾸민 모양 그대로', '발췌기 모양으로 보기를 켰을 때, 꾸민 설정을 발췌기에 같이 넘겨요') + '</div>'
+      + '<div class="hint" id="roomCount" style="margin-top:10px"></div>'
+      + '<div class="hint">멤버(인장·별명·색)는 모든 채팅방이 함께 써요.</div>'
+      + '</div>'
       /* 말풍선 */
       + '<div class="sec" data-s="bubble">'
       + '<label class="hero" id="heroQ"><span class="it-l"><b>발췌기 모양으로 보기</b><small>대사는 인장 + 말풍선, 지문은 글로</small></span><input type="checkbox" class="sw" id="qon"></label>'
@@ -948,6 +1097,12 @@
     });
     /* 말풍선 */
     $('qon').addEventListener('change', function (e) { set('quote', e.target.checked); });
+    $('allSame').addEventListener('change', function (e) {
+      var same = e.target.checked;
+      if (same && roomOwn() && !confirm('이 채팅방만의 설정을 지우고 모든 채팅방 설정을 따를까요?')) { e.target.checked = false; return; }
+      setRoomOwn(!same);
+    });
+    $('sendLook').addEventListener('change', function (e) { set('sendLook', e.target.checked, 'none'); });
     ['mode', 'btheme', 'shape'].forEach(function (k) {
       $(k).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set(k, b.getAttribute('data-v')); });
     });
@@ -1084,7 +1239,7 @@
         + '<button type="button" class="ic' + (open ? ' on' : '') + '" data-act="edit" title="수정">' + ICON.edit + '</button></div>'
         + '<div class="med"><div class="acc-in"><div class="med-pad">'
         + '<div class="lb" style="margin-top:4px">별명</div><input type="text" data-k="nick" maxlength="30" placeholder="비우면 ' + esc(n) + '" value="' + esc(nick) + '">'
-        + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '글자') + mchip('hl', '대본 형광펜') + '</div>'
+        + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + mchip('hl', '대본 형광펜') + '</div>'
         + '<div class="row" style="margin-top:10px"><button type="button" class="btn grow" data-act="av">인장 ' + (a ? '바꾸기' : '넣기') + '</button>' + (a ? '<button type="button" class="btn" data-act="avdel">인장 빼기</button>' : '')
         + (m.hl ? '<button type="button" class="btn" data-act="hloff">형광펜 끄기</button>' : '') + '</div>'
         + '<button type="button" class="btn ghost" data-act="reset" style="width:100%;margin-top:6px">이 멤버 색·별명 기본으로</button>'
@@ -1096,6 +1251,7 @@
         color: col || baseT,
         bubble: hex(m.bubble, m.me && C.mode === 'messenger' ? hex(C.myBubble, DEF.myBubble) : baseB),
         btext: hex(m.btext, m.me && C.mode === 'messenger' ? hex(C.myText, DEF.myText) : baseT),
+        paren: hex(m.paren, hex(C.paren, DEF.paren)),
         hl: hex(m.hl, '#FFF3A3')
       };
       Object.keys(vals).forEach(function (k) {
@@ -1110,6 +1266,16 @@
     r.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === tab); });
     r.querySelectorAll('.sec').forEach(function (s) { var on = s.getAttribute('data-s') === tab; if (s.classList.contains('on') !== on) s.classList.toggle('on', on); });
     r.querySelectorAll('.acc').forEach(function (a) { a.classList.toggle('open', !!accOpen[a.getAttribute('data-acc')]); });
+    /* 발췌 */
+    var own = roomOwn();
+    $('roomName').textContent = curRoom ? (origTitle() || document.title || curRoom) : '채팅방이 아니에요';
+    $('roomDot').classList.toggle('own', own);
+    $('allSame').checked = !own; $('heroAll').classList.toggle('on', !own);
+    $('heroAll').classList.toggle('dis', !curRoom);
+    $('allDesc').textContent = !curRoom ? '채팅방에 들어가면 고를 수 있어요' : own ? '꺼짐 — 이 채팅방만 따로 꾸미는 중이에요' : '켜짐 — 끄면 이 채팅방만 따로 꾸밀 수 있어요';
+    $('sendLook').checked = C.sendLook !== false;
+    var nOwn = Object.keys(rooms).length;
+    $('roomCount').textContent = nOwn ? '따로 꾸민 채팅방: ' + nOwn + '개' : '';
     /* 말풍선 */
     $('qon').checked = !!C.quote; $('heroQ').classList.toggle('on', !!C.quote);
     $('qbody').classList.toggle('dis', !C.quote);
@@ -1210,11 +1376,12 @@
       applySkin();
     });
     makeFab();
-    try { if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('관리자 창 (말풍선·멤버·글꼴·배경·탭)', openPane); } catch (_) {}
+    try { if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('관리자 창 (발췌·말풍선·멤버·글꼴·배경·탭)', openPane); } catch (_) {}
     applyTab();
     /* 티팟이 페이지를 옮길 때 탭 이름·아이콘을 다시 써 넣으니, 머리 부분이 바뀌면 다시 맞춘다 */
     if (document.head) new MutationObserver(function () { if (!tabBusy && (skinCfg.tabTitle || skinCfg.favicon)) queueTab(); }).observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
     window.addEventListener('focus', function () { if (paneOpen) syncPane(); });
+    setInterval(watchRoom, 600);   /* 티팟은 채팅방을 옮겨도 새로고침하지 않아서 주소를 지켜본다 */
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && paneOpen) hidePane(); });
     window.__mokoTeapotSkin = openPane;
     var skinTimer = 0;
