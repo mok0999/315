@@ -4646,7 +4646,13 @@ function scriptNameHTML(name,highlight){
 }
 
 function scriptNameColumnWidth(){
-  const names=(state.members||[]).map(m=>String((m&&m.name)||'?')).filter(Boolean);
+  /* 이름 칸 폭은 '등록된 모든 멤버'가 아니라 지금 대사에 실제로 나오는 이름 중 가장 긴 것에 맞춘다.
+     (안 쓰는 긴 이름 멤버 하나 때문에 이름과 대사 사이가 휑하게 벌어지지 않게) */
+  const used=new Set();
+  (state.messages||[]).forEach(m=>{ if(!m) return; if(m.senderId) used.add(m.senderId); if(m.autoSenderId) used.add(m.autoSenderId); });
+  let pool=(state.members||[]).filter(m=>m&&used.has(m.id));
+  if(!pool.length) pool=state.members||[];
+  const names=pool.map(m=>String((m&&m.name)||'?')).filter(Boolean);
   const fs=scriptNameFontSize();
   let max=44;
   try{
@@ -29941,6 +29947,10 @@ function applyTeapotLook(L){
     y.tailOn=L.tail!==false;
     ['radius','bpx','bpy','nameSize'].forEach(function(k){ if(isFinite(+L[k]))y[k]=+L[k]; });
     y.textIndent=!!L.indent;
+    if(isFinite(+L.rowGap))y.textGap=+L.rowGap;
+    if(isFinite(+L.scGap))y.scriptNameGap=+L.scGap;
+    if(L.scGapMode)y.scriptNameGapMode=L.scGapMode==='end'?'end':'column';
+    if(L.scNameAlign)y.scriptNameAlign=['left','center','right'].indexOf(L.scNameAlign)>=0?L.scNameAlign:'left';
     try{ if(L.bubAlign)setBubbleTextAlign(L.bubAlign); if(L.rowAlign)setBubbleAlign(L.rowAlign); }catch(_){ if(L.bubAlign)y.bubbleTextAlign=L.bubAlign; if(L.rowAlign)y.bubbleAlign=L.rowAlign; }
     if(['justify','left','center','right'].indexOf(L.narrAlign)>=0){ S.draftAlign=L.narrAlign; try{ if(typeof syncAlignSeg==='function')syncAlignSeg(); }catch(_){} }
     y.scriptNameBold=L.nameBold!==false;
@@ -29955,7 +29965,8 @@ function applyTeapotLook(L){
     if(hx(L.paren))c.paren=hx(L.paren);
     if(hx(L.dq))c.dquote=hx(L.dq);
     if(hx(L.cardLine))c.cardLine=hx(L.cardLine);
-    S.parenOn=!!L.parenOn; S.quoteOn=!!L.dqOn;
+    S.parenOn=!!L.parenOn; S.quoteOn=!!L.dqOn; S.stripQuoteMarks=!!L.stripQ;
+    try{ var sq=document.getElementById('stripQuotesOn'); if(sq) sq.checked=S.stripQuoteMarks; }catch(_){}
     /* 배경 */
     var bg=L.bg||{};
     S.transparentBg=false;
