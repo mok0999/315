@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.12
+// @version      1.13
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -310,7 +310,7 @@
   function jsave(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch (_) { return false; } }
   var DEF = {
     op: 30, bgColor: '', bgMode: null, g1: '#E0C3FC', g2: '#8EC5FC', gAngle: 160, font: '', custom: '', fontJa: '', fontZh: '',
-    tabTitle: '', favicon: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
+    tabTitle: '', favicon: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
@@ -884,7 +884,34 @@
     if (had || roomOwn()) reloadRoom(); else if (paneOpen) syncPane();
   }
 
-  function applySkin() { applyBg(); applyFont(); quoteCss(); scanQuotes(); }
+  /* --- 입력창: 상자·테두리·글자·안내문 색, 전송 버튼 색·이미지 ---
+     티팟 입력 상자는 <textarea> 의 두 단계 위 상자, 전송 버튼은 aria-label="전송" (안에 초록 네모 + 흰 화살표 svg) */
+  var CMP_DEF = { cmpBg: '#F8F8F8', cmpLine: '#EDEDED', cmpText: '#252525', cmpPh: '#727272', sendBg: '#00AF66', sendArrow: '#FFFFFF' };
+  var cmpStyle = null;
+  function markComposer() {
+    var ta = document.querySelector('textarea');
+    var box = ta && ta.parentElement && ta.parentElement.parentElement;
+    if (box && !box.hasAttribute('data-moko-cmp')) {
+      var old = document.querySelector('[data-moko-cmp]'); if (old && old !== box) old.removeAttribute('data-moko-cmp');
+      box.setAttribute('data-moko-cmp', '');
+    }
+  }
+  function applyComposer() {
+    if (!cmpStyle) { cmpStyle = document.createElement('style'); cmpStyle.id = 'moko-teapot-composer'; (document.head || document.documentElement).appendChild(cmpStyle); }
+    markComposer();
+    var C = skinCfg, css = '', h = function (k) { return HEX.test(C[k] || '') ? C[k] : ''; };
+    if (h('cmpBg')) css += '[data-moko-cmp]{background:' + h('cmpBg') + '!important}';
+    if (h('cmpLine')) css += '[data-moko-cmp]{border-color:' + h('cmpLine') + '!important}';
+    if (h('cmpText')) css += '[data-moko-cmp] textarea{color:' + h('cmpText') + '!important;caret-color:' + h('cmpText') + '!important}';
+    if (h('cmpPh')) css += '[data-moko-cmp] textarea::placeholder{color:' + h('cmpPh') + '!important;opacity:1!important}';
+    var SB = 'button[aria-label="전송"]';
+    if (h('sendBg')) css += SB + ' svg rect{fill:' + h('sendBg') + '!important}';
+    if (h('sendArrow')) css += SB + ' svg path{fill:' + h('sendArrow') + '!important}';
+    if (/^data:image\//.test(C.sendImg || '')) css += SB + '{background:center/contain no-repeat url("' + C.sendImg + '")!important}' + SB + '>svg{visibility:hidden!important}';
+    cmpStyle.textContent = css;
+  }
+
+  function applySkin() { applyBg(); applyFont(); quoteCss(); scanQuotes(); applyComposer(); }
 
   /* --- 관리자 창 --- */
   /* 폰(손가락 화면)이면 관리자 창을 아래에서 올라오는 시트로 */
@@ -1042,6 +1069,9 @@
     + 'textarea{width:100%;height:84px;resize:vertical;border:0;border-radius:11px;padding:10px 12px;font:inherit;font-size:12px;color:#2B2C30;background:#fff;box-shadow:inset 0 0 0 1px #E3E3E7;outline:none}textarea:focus{box-shadow:inset 0 0 0 2px #2B2C30}'
     + '.mdet{display:grid;grid-template-rows:0fr;transition:grid-template-rows .34s cubic-bezier(.2,.9,.25,1)}.mdet.open{grid-template-rows:1fr}'
     + '.mdet-pad{padding-top:10px;opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .3s}.mdet.open .mdet-pad{opacity:1;transform:none;transition-delay:.08s}'
+    + '.cmpv{display:flex;align-items:center;gap:10px;height:52px;margin-top:6px;padding:0 10px 0 14px;border-radius:16px;border:1px solid #EDEDED;transition:background .2s,border-color .2s}'
+    + '.cmpv-t{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.cmpv-s{flex:0 0 auto;width:32px;height:32px;background:center/contain no-repeat}.cmpv-s svg{display:block;width:32px;height:32px}'
     + '.room{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:14px;background:#F6F6F8}'
     + '.room-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#C7C7CC;box-shadow:0 0 0 3px rgba(199,199,204,.25);transition:background .2s,box-shadow .2s}'
     + '.room-dot.own{background:#7BD88F;box-shadow:0 0 0 3px rgba(123,216,143,.25)}'
@@ -1125,7 +1155,7 @@
       + '<div class="hd"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>'
       + '<span class="ttl"><b>관리자 창</b><small>이 브라우저의 티팟에만 적용돼요</small></span>'
       + '<button class="x" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
-      + '<div class="tabs"><i class="tab-ind"></i><button type="button" data-t="cut">발췌</button><button type="button" data-t="bubble">말풍선</button><button type="button" data-t="mem">멤버</button><button type="button" data-t="font">글꼴</button><button type="button" data-t="bg">배경</button><button type="button" data-t="tab">탭</button></div>'
+      + '<div class="tabs"><i class="tab-ind"></i><button type="button" data-t="cut">발췌</button><button type="button" data-t="bubble">말풍선</button><button type="button" data-t="mem">멤버</button><button type="button" data-t="font">글꼴</button><button type="button" data-t="bg">배경</button><button type="button" data-t="cmp">입력창</button><button type="button" data-t="tab">탭</button></div>'
       + '<div class="bd">'
       /* 발췌 */
       + '<div class="sec" data-s="cut">'
@@ -1202,6 +1232,16 @@
       + '<div class="bgp" data-b="image">' + lbl('이미지') + '<div class="th" id="th"></div>'
       + '<div class="row" style="margin-top:8px"><button type="button" class="btn grow" id="pick">이미지 고르기</button><button type="button" class="btn" id="clr">지우기</button><input id="file" type="file" accept="image/*" hidden></div>'
       + range('op', '진하기', 0, 100, 1) + '<div class="hint">채팅 글 뒤에 깔려요. 글자와 버튼은 그대로예요.</div></div>'
+      + '</div>'
+      /* 입력창 */
+      + '<div class="sec" data-s="cmp">'
+      + '<div class="cmpv" id="cmpv"><span class="cmpv-t" id="cmpvT">메시지를 입력하세요...</span><span class="cmpv-s" id="cmpvS"><svg viewBox="0 0 33 33"><rect x="0.5" y="0.16" width="32" height="32" rx="9"/><path d="M11.58 22.02c-.26.1-.5.08-.73-.07-.23-.15-.35-.36-.35-.65v-2.89c0-.18.05-.34.15-.48.1-.14.25-.23.43-.27l5.62-1.4-5.62-1.39c-.18-.04-.32-.13-.43-.27-.1-.14-.15-.3-.15-.48v-2.89c0-.28.12-.5.35-.65.23-.15.47-.17.73-.07l11.93 5.04c.32.14.48.38.48.72s-.16.57-.48.72l-11.93 5.04z"/></svg></span></div>'
+      + lbl('입력 상자') + '<div class="chips">' + chip('cmpBg', '상자') + chip('cmpLine', '테두리') + chip('cmpText', '글자') + chip('cmpPh', '안내문') + '</div>'
+      + lbl('전송 버튼') + '<div class="chips">' + chip('sendBg', '버튼') + chip('sendArrow', '화살표') + '</div>'
+      + lbl('전송 버튼 이미지') + '<div class="row"><button type="button" class="fav" id="sendPick"></button><span class="grow hint" style="margin:0">정사각형으로 잘라서 버튼 자리에 넣어요. 배경이 투명한 PNG가 잘 어울려요.</span></div>'
+      + '<div class="row" style="margin-top:8px"><button type="button" class="btn grow" id="sendPick2">이미지 고르기</button><button type="button" class="btn" id="sendClr">원래대로</button></div>'
+      + '<input id="sendfile" type="file" accept="image/*" hidden>'
+      + '<button type="button" class="btn ghost" id="cmpReset" style="width:100%;margin-top:12px">입력창 색 모두 티팟 기본으로</button>'
       + '</div>'
       /* 탭 */
       + '<div class="sec" data-s="tab">'
@@ -1389,6 +1429,22 @@
       }, { shape: 'square', size: 64, png: true, title: '파비콘 자르기' });
     });
     $('favClr').addEventListener('click', function () { skinCfg.favicon = ''; skinSave(); applyTab(); syncPane(); });
+    /* 입력창 */
+    Object.keys(CMP_DEF).forEach(function (k) {
+      $(k).addEventListener('input', function (e) { skinCfg[k] = e.target.value.toUpperCase(); skinSave(); applyComposer(); syncCmpPreview(); });
+    });
+    function pickSend() { $('sendfile').click(); }
+    $('sendPick').addEventListener('click', pickSend); $('sendPick2').addEventListener('click', pickSend);
+    $('sendfile').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+      openCrop(f, function (url) {
+        var prev = skinCfg.sendImg; skinCfg.sendImg = url; skinSave();
+        if (skinCfg.sendImg !== url) { skinCfg.sendImg = prev; return; }
+        applyComposer(); syncPane();
+      }, { shape: 'square', size: 96, png: true, title: '전송 버튼 이미지 자르기' });
+    });
+    $('sendClr').addEventListener('click', function () { skinCfg.sendImg = ''; skinSave(); applyComposer(); syncPane(); });
+    $('cmpReset').addEventListener('click', function () { Object.keys(CMP_DEF).forEach(function (k) { skinCfg[k] = ''; }); skinSave(); applyComposer(); syncPane(); });
     syncPane();
     showPane();
   }
@@ -1402,6 +1458,15 @@
     $('gdir').style.transform = 'rotate(' + num(C.gAngle, 160, 0, 360) + 'deg)';
     ['bgColor', 'g1', 'g2'].forEach(function (k) { var v = hex(C[k], DEF[k] || '#FFFFFF'); $(k).value = v.toLowerCase(); $(k).parentNode.style.background = v; $(k + 'V').textContent = v.toUpperCase(); });
     $('gAngle').value = String(num(C.gAngle, 160, 0, 360)); $('gAngleV').textContent = num(C.gAngle, 160, 0, 360) + '°'; fillRange($('gAngle'));
+  }
+  function syncCmpPreview() {
+    if (!pane) return; var r = pane.__r, C = skinCfg, g = function (k) { return HEX.test(C[k] || '') ? C[k] : CMP_DEF[k]; };
+    var v = r.getElementById('cmpv'); v.style.background = g('cmpBg'); v.style.borderColor = g('cmpLine');
+    r.getElementById('cmpvT').style.color = g('cmpPh');
+    var sb = r.getElementById('cmpvS');
+    sb.querySelector('rect').style.fill = g('sendBg'); sb.querySelector('path').style.fill = g('sendArrow');
+    sb.style.backgroundImage = C.sendImg ? 'url("' + C.sendImg + '")' : 'none';
+    sb.querySelector('svg').style.visibility = C.sendImg ? 'hidden' : '';
   }
   function syncTabPreview() {
     if (!pane) return; var r = pane.__r, $ = function (id) { return r.getElementById(id); };
@@ -1511,6 +1576,14 @@
     /* 탭 */
     if (r.activeElement !== $('tabTitle')) $('tabTitle').value = C.tabTitle || '';
     syncTabPreview();
+    /* 입력창 */
+    Object.keys(CMP_DEF).forEach(function (k) {
+      var v = HEX.test(C[k] || '') ? C[k] : CMP_DEF[k];
+      $(k).value = v.toLowerCase(); $(k).parentNode.style.background = v; $(k + 'V').textContent = HEX.test(C[k] || '') ? v : '티팟 기본';
+    });
+    $('sendPick').style.backgroundImage = C.sendImg ? 'url("' + C.sendImg + '")' : 'none';
+    $('sendPick').innerHTML = C.sendImg ? '' : ICON.img;
+    syncCmpPreview();
     r.querySelectorAll('input[type=range]').forEach(fillRange);
     requestAnimationFrame(moveInd);
   }
@@ -1586,6 +1659,7 @@
       skinTimer = setTimeout(function () {
         skinTimer = 0;
         if (MOBILE) placeHeaderBtn();
+        markComposer();
         applyBg();
         if (skinCfg.quote) queueScan();
       }, 150);
