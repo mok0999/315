@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.14
+// @version      1.15
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -458,7 +458,7 @@
      1) <b>이름</b>｜"대사"  (티팟이 이름을 굵게 만든 경우)
      2) 이름｜"대사" · 이름|"대사"  (이름이 그냥 글자인 경우)
      3) 멤버 탭에 있는 이름 + ：/: 나 띄어쓰기 + 따옴표  (예: 로미오: "…", 로미오 "…") */
-  function knownNames() { return Object.keys(skinCfg.names || {}).concat(Object.keys(avatars)).sort(function (x, y) { return y.length - x.length; }); }
+  function knownNames() { return rm().added.slice().sort(function (x, y) { return y.length - x.length; }); }
   function lineInfo(p) {
     var s = p.firstElementChild;
     var f = p.firstChild; while (f && f.nodeType === 3 && !f.nodeValue.trim()) f = f.nextSibling;
@@ -562,7 +562,21 @@
   }
   function dispName(n) { var k = String(mem(n).nick || '').trim(); return k || n; }
   function nameColor(n) { var c = mem(n).color; return HEX.test(c || '') ? c : ''; }
-  function isMe(n) { return !!mem(n).me; }
+  /* 채팅방마다: 페르소나(나)와 직접 추가한 이름은 그 방에만. (인장·이름 색·별명 같은 꾸밈은 이름별로 모든 방이 같이 씀) */
+  var RMEM_KEY = 'moko.teapotRoomMembers.v1';
+  var rmem = jload(RMEM_KEY);
+  function rkey() { return curRoom || '_'; }
+  function rm() { var o = rmem[rkey()]; if (!o || typeof o !== 'object') o = rmem[rkey()] = { me: [], added: [] }; if (!Array.isArray(o.me)) o.me = []; if (!Array.isArray(o.added)) o.added = []; return o; }
+  function rmSave() { Object.keys(rmem).forEach(function (k) { var o = rmem[k]; if (o && !o.me.length && !o.added.length) delete rmem[k]; }); jsave(RMEM_KEY, rmem); }
+  function rmToggle(list, n, on) { var a = rm()[list], i = a.indexOf(n); if (on && i < 0) a.push(n); if (!on && i >= 0) a.splice(i, 1); rmSave(); }
+  function isMe(n) { return rm().me.indexOf(n) >= 0; }
+  function isAdded(n) { return rm().added.indexOf(n) >= 0; }
+  /* 예전 버전은 페르소나·추가 이름을 모든 방이 같이 써서 섞였다 → 한 번 걷어 낸다 */
+  (function () {
+    var changed = false;
+    Object.keys(globalCfg.names || {}).forEach(function (n) { var o = globalCfg.names[n]; if (o && (o.me || o.added)) { delete o.me; delete o.added; changed = true; if (!Object.keys(o).length) delete globalCfg.names[n]; } });
+    if (changed) jsave(SKIN_KEY, globalCfg);
+  })();
   function avatarHTML(n) {
     var a = avatars[n];
     if (a) return '<span class="moko-av" style="background-image:url(' + esc(a) + ')"></span>';
@@ -582,7 +596,7 @@
   function rowHTML(info, cont) {
     var mode = skinCfg.mode, n = info.name;
     if (!n) return '<div class="moko-narr">' + info.html + '</div>';
-    var m = mem(n), me = mode === 'messenger' && !!m.me;
+    var m = mem(n), me = mode === 'messenger' && isMe(n);
     var nc = nameColor(n) || hex(skinCfg.text, DEF.text), dn = esc(dispName(n));
     var bub = HEX.test(m.bubble || '') ? m.bubble : me ? hex(skinCfg.myBubble, DEF.myBubble) : '';
     var btx = HEX.test(m.btext || '') ? m.btext : me ? hex(skinCfg.myText, DEF.myText) : '';
@@ -712,7 +726,7 @@
       var n = lineName(p);
       if (n && !seen[n]) { seen[n] = 1; out.push(n); }
     });
-    Object.keys(avatars).concat(Object.keys(skinCfg.names)).forEach(function (n) { if (!seen[n]) { seen[n] = 1; out.push(n); } });
+    rm().added.forEach(function (n) { if (!seen[n]) { seen[n] = 1; out.push(n); } });   /* 이 방에 직접 추가한 이름만 (다른 방 멤버는 안 섞이게) */
     return out;
   }
 
@@ -808,7 +822,7 @@
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
         bg: { mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
-        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: !!m.me }; })
+        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: isMe(n) }; })
       };
     });
   }
@@ -835,7 +849,7 @@
       return Promise.all(keys.map(function (k) { return idbGet(k).then(function (b) { return b ? blobToData(b) : ''; }); })).then(function (vals) {
         var bgs = {}; keys.forEach(function (k, i) { if (vals[i]) bgs[k] = vals[i]; });
         var g = JSON.parse(JSON.stringify(globalCfg)); delete g.ui;
-        return { app: 'moko-teapot', v: 1, at: Date.now(), global: g, rooms: rooms, avatars: avatars, bg: bgs };
+        return { app: 'moko-teapot', v: 1, at: Date.now(), global: g, rooms: rooms, avatars: avatars, roomMembers: rmem, bg: bgs };
       });
     });
   }
@@ -845,6 +859,7 @@
     var nr = d.rooms && typeof d.rooms === 'object' ? d.rooms : {}, na = d.avatars && typeof d.avatars === 'object' ? d.avatars : {};
     if (!jsave(SKIN_KEY, g) || !jsave(ROOMS_KEY, nr) || !jsave(AV_KEY, na)) return Promise.reject();
     globalCfg = g; rooms = nr; avatars = na;
+    rmem = d.roomMembers && typeof d.roomMembers === 'object' ? d.roomMembers : {}; jsave(RMEM_KEY, rmem);
     return idbKeys().then(function (keys) {
       return Promise.all(keys.filter(function (k) { return /^bg(:|$)/.test(String(k)); }).map(function (k) { return idbPut(k, null); }));
     }).then(function () {
@@ -892,7 +907,7 @@
     if (r === curRoom) return;
     var had = roomOwn();
     curRoom = r;
-    if (had || roomOwn()) reloadRoom(); else if (paneOpen) syncPane();
+    if (had || roomOwn()) reloadRoom(); else { rerender(); if (paneOpen) syncPane(); }   /* 페르소나·추가 이름은 방마다 달라서 다시 그린다 */
   }
 
   /* --- 입력창: 상자·테두리·글자·안내문 색, 전송 버튼 색·이미지 ---
@@ -1379,14 +1394,14 @@
       var n = t.closest('.mem').getAttribute('data-n'), act = t.getAttribute('data-act');
       if (act === 'av') { avFor = n; $('avfile').click(); return; }
       if (act === 'avdel') { delete avatars[n]; jsave(AV_KEY, avatars); rerender(); syncPane(); return; }
-      if (act === 'me') { memSet(n, { me: !isMe(n) }); rerender(); syncPane(); return; }
+      if (act === 'me') { rmToggle('me', n, !isMe(n)); rerender(); syncPane(); return; }
       if (act === 'edit') {
         memOpen = memOpen === n ? '' : n;
         $('sps').querySelectorAll('.mem').forEach(function (b) { var on = b.getAttribute('data-n') === memOpen; b.classList.toggle('open', on); b.querySelector('[data-act=edit]').classList.toggle('on', on); });
         return;
       }
-      if (act === 'del') { if (!confirm(n + ' 멤버를 지울까요? (인장·색·별명도 함께 지워져요)')) return; delete skinCfg.names[n]; delete avatars[n]; skinSave(); jsave(AV_KEY, avatars); memOpen = ''; rerender(); syncPane(); return; }
-      if (act === 'reset') { var keep = { me: mem(n).me, added: mem(n).added }; skinCfg.names[n] = keep; memSet(n, {}); rerender(); syncMembers(true); return; }
+      if (act === 'del') { if (!confirm(n + ' 멤버를 이 채팅방 목록에서 뺄까요? (인장·색·별명은 지워져요)')) return; rmToggle('added', n, false); rmToggle('me', n, false); delete skinCfg.names[n]; delete avatars[n]; skinSave(); jsave(AV_KEY, avatars); memOpen = ''; rerender(); syncPane(); return; }
+      if (act === 'reset') { delete skinCfg.names[n]; skinSave(); rerender(); syncMembers(true); return; }
       if (act === 'hloff') { memSet(n, { hl: '' }); rerender(); syncMembers(true); return; }
     });
     $('sps').addEventListener('input', function (e) {
@@ -1405,7 +1420,7 @@
     });
     function addMember() {
       var n = String($('newMem').value || '').replace(/[｜|:：]/g, '').trim().slice(0, 24); if (!n) return;
-      if (!skinCfg.names[n]) memSet(n, { added: true });
+      rmToggle('added', n, true);
       $('newMem').value = ''; memOpen = n; rerender(); syncPane();
     }
     $('addMem').addEventListener('click', addMember);
@@ -1528,10 +1543,10 @@
     host.innerHTML = sp.map(function (n) {
       var m = mem(n), a = avatars[n], col = nameColor(n), cv = col || baseT, nick = String(m.nick || '').trim();
       var open = memOpen === n;
-      return '<div class="mem' + (open ? ' open' : '') + (m.me ? ' me' : '') + '" data-n="' + esc(n) + '">'
+      return '<div class="mem' + (open ? ' open' : '') + (isMe(n) ? ' me' : '') + '" data-n="' + esc(n) + '">'
         + '<div class="sp"><div class="av" data-act="av" title="인장 넣기" style="border-radius:' + avr + ';' + (a ? 'background-image:url(' + esc(a) + ')' : 'background-color:' + (col || '#C7C7CC')) + '">' + (a ? '' : esc(initial(dispName(n)))) + '</div>'
         + '<span class="nm"><b style="color:' + cv + '">' + esc(dispName(n)) + '</b><small>' + (nick ? esc(n) : '') + '</small></span>'
-        + '<button type="button" class="ic me-ic' + (m.me ? ' on' : '') + '" data-act="me" title="페르소나(나)로 설정">' + ICON.me + '</button>'
+        + '<button type="button" class="ic me-ic' + (isMe(n) ? ' on' : '') + '" data-act="me" title="페르소나(나)로 설정">' + ICON.me + '</button>'
         + '<button type="button" class="ic' + (open ? ' on' : '') + '" data-act="edit" title="수정">' + ICON.edit + '</button></div>'
         + '<div class="med"><div class="acc-in"><div class="med-pad">'
         + '<div class="lb" style="margin-top:4px">별명</div><input type="text" data-k="nick" maxlength="30" placeholder="비우면 ' + esc(n) + '" value="' + esc(nick) + '">'
@@ -1545,8 +1560,8 @@
       var n = box.getAttribute('data-n'), m = mem(n), col = nameColor(n);
       var vals = {
         color: col || baseT,
-        bubble: hex(m.bubble, m.me && C.mode === 'messenger' ? hex(C.myBubble, DEF.myBubble) : baseB),
-        btext: hex(m.btext, m.me && C.mode === 'messenger' ? hex(C.myText, DEF.myText) : baseT),
+        bubble: hex(m.bubble, isMe(n) && C.mode === 'messenger' ? hex(C.myBubble, DEF.myBubble) : baseB),
+        btext: hex(m.btext, isMe(n) && C.mode === 'messenger' ? hex(C.myText, DEF.myText) : baseT),
         paren: hex(m.paren, hex(C.paren, DEF.paren)),
         hl: hex(m.hl, '#FFF3A3')
       };
