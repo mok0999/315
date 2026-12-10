@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.8
+// @version      1.8.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -439,9 +439,9 @@
   var KANA = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F々〆ヵヶ]/, HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   /* 문단 → html. 괄호·따옴표 구간은 글자 단위로 따라가며 색을 입힌다 (태그를 넘어가도 이어짐) */
-  function paraHTML(p, skipName) {
+  function paraHTML(p, skipName, who) {
     var st = { par: 0, q: false }, out = [], first = true;
-    var pc = hex(skinCfg.paren, DEF.paren), qc = hex(skinCfg.dq, DEF.dq);
+    var pc = hex(who && mem(who).paren, hex(skinCfg.paren, DEF.paren)), qc = hex(skinCfg.dq, DEF.dq);
     /* 한자는 가나가 같은 문단에 있으면 일본어, 없으면 중국어로 본다 (발췌기와 같은 규칙) */
     var hasKana = KANA.test(p.textContent || ''), wantCjk = !!(skinCfg.fontJa || skinCfg.fontZh);
     function lang(ch) {
@@ -624,7 +624,7 @@
           row.__sig = sig;
           row.className = 'moko-r' + (cont ? ' cont' : '');
           if (name) row.setAttribute('data-name', dispName(name)); else row.removeAttribute('data-name');
-          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, !!name) }, cont);
+          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, !!name, name) }, cont);
         }
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
         prev = name;
@@ -731,7 +731,7 @@
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
         bg: { mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
-        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', hl: m.hl || '', me: !!m.me }; })
+        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: !!m.me }; })
       };
     });
   }
@@ -1160,7 +1160,7 @@
         + '<button type="button" class="ic' + (open ? ' on' : '') + '" data-act="edit" title="수정">' + ICON.edit + '</button></div>'
         + '<div class="med"><div class="acc-in"><div class="med-pad">'
         + '<div class="lb" style="margin-top:4px">별명</div><input type="text" data-k="nick" maxlength="30" placeholder="비우면 ' + esc(n) + '" value="' + esc(nick) + '">'
-        + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '글자') + mchip('hl', '대본 형광펜') + '</div>'
+        + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + mchip('hl', '대본 형광펜') + '</div>'
         + '<div class="row" style="margin-top:10px"><button type="button" class="btn grow" data-act="av">인장 ' + (a ? '바꾸기' : '넣기') + '</button>' + (a ? '<button type="button" class="btn" data-act="avdel">인장 빼기</button>' : '')
         + (m.hl ? '<button type="button" class="btn" data-act="hloff">형광펜 끄기</button>' : '') + '</div>'
         + '<button type="button" class="btn ghost" data-act="reset" style="width:100%;margin-top:6px">이 멤버 색·별명 기본으로</button>'
@@ -1172,6 +1172,7 @@
         color: col || baseT,
         bubble: hex(m.bubble, m.me && C.mode === 'messenger' ? hex(C.myBubble, DEF.myBubble) : baseB),
         btext: hex(m.btext, m.me && C.mode === 'messenger' ? hex(C.myText, DEF.myText) : baseT),
+        paren: hex(m.paren, hex(C.paren, DEF.paren)),
         hl: hex(m.hl, '#FFF3A3')
       };
       Object.keys(vals).forEach(function (k) {

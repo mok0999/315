@@ -29972,6 +29972,9 @@ function applyTeapotLook(L){
       if(hx(m.color))cur.color=hx(m.color);
       if(hx(m.bubble))cur.bubbleColor=hx(m.bubble);
       if(hx(m.hl))cur.scriptHighlight=hx(m.hl);
+      if(hx(m.text))cur.textColor=hx(m.text);
+      if(hx(m.paren))cur.parenColor=hx(m.paren);
+      if(m.alias&&String(m.alias).trim()!==n){ var al=String(cur.aliases||'').split(',').map(function(x){return x.trim();}).filter(Boolean); if(al.indexOf(m.alias)<0)al.push(m.alias); cur.aliases=al.join(', '); }
       if(m.me)S.meId=cur.id;
     });
     try{ if(typeof syncControlsFromState==='function')syncControlsFromState(); }catch(_){}
