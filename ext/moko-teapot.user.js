@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.5.1
-// @description  티팟에서 글을 긁으면 '대화 캡처' 옆에 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(말풍선·로그·대본, 발췌기 테마 불러오기)으로 보고, 인장·글꼴·배경을 바꿀 수 있어요.
+// @version      1.5.2
+// @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(말풍선·로그·대본, 발췌기 테마 불러오기)으로 보고, 인장·글꼴·배경을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
 // @match        https://mok0999.github.io/315/teapot-bridge.html*
@@ -172,7 +172,7 @@
     document.documentElement.style.overflow = prevOverflow;
   }
 
-  /* ---------- 1) 글 긁으면 뜨는 '대화 캡처' 버튼 옆에 발췌기 버튼 ---------- */
+  /* ---------- 1) 글 긁으면 뜨는 '대화 캡처' 버튼을 숨기고 그 자리에 [발췌] 버튼 ---------- */
   var pill = null, mine = null, mineRoot = null, raf = 0;
   function findPill() {
     var list = document.querySelectorAll('button,[role="button"]');
@@ -205,24 +205,35 @@
     });
     document.documentElement.appendChild(mine);
   }
+  /* 티팟의 '대화 캡처' 알약은 자리만 남기고 안 보이게 숨긴다 → 그 자리에 [발췌]만 뜬다 */
+  var hideStyle = null;
+  function hidePill(el) {
+    if (!hideStyle) {
+      hideStyle = document.createElement('style');
+      hideStyle.textContent = '[data-moko-hidepill]{visibility:hidden!important;pointer-events:none!important}';
+      (document.head || document.documentElement).appendChild(hideStyle);
+    }
+    if (!el.hasAttribute('data-moko-hidepill')) el.setAttribute('data-moko-hidepill', '');
+  }
   function place() {
     raf = 0;
     if (!pill || !pill.isConnected || pill.offsetParent === null) { pill = findPill(); }
     if (!pill) { if (mine) mine.style.display = 'none'; return; }
     if (!mine) makeMine();
     /* 눈에 보이는 하얀 알약은 버튼을 감싼 상자일 수 있어서, 버튼에 딱 맞게 감싼 부모가 있으면 그 크기로 맞춘다 */
-    var r = pill.getBoundingClientRect(), par = pill.parentElement;
+    var target = pill, r = pill.getBoundingClientRect(), par = pill.parentElement;
     if (par && par !== document.body) {
       var pr = par.getBoundingClientRect();
-      if (pr.width >= r.width && pr.width - r.width < 64 && pr.height >= r.height && pr.height - r.height < 40) r = pr;
+      if (pr.width >= r.width && pr.width - r.width < 64 && pr.height >= r.height && pr.height - r.height < 40) { r = pr; target = par; }
     }
+    hidePill(target);
     var btn = mineRoot.querySelector('button');
     var hh = Math.max(40, Math.round(r.height));
     btn.style.height = hh + 'px';
     mine.style.display = 'block';
     var w = btn.offsetWidth || 80;
-    var x = r.right + 8;
-    if (x + w > window.innerWidth - 8) x = Math.max(8, r.left - 8 - w);   /* 오른쪽에 자리가 없으면 왼쪽에 */
+    var x = r.left + r.width / 2 - w / 2;   /* 원래 알약 자리 한가운데 */
+    x = Math.max(8, Math.min(window.innerWidth - 8 - w, x));
     mine.style.left = Math.round(x) + 'px';
     mine.style.top = Math.round(r.top + r.height / 2 - hh / 2) + 'px';
     loop();
