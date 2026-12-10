@@ -29941,6 +29941,8 @@ function applyTeapotLook(L){
     y.tailOn=L.tail!==false;
     ['radius','bpx','bpy','nameSize'].forEach(function(k){ if(isFinite(+L[k]))y[k]=+L[k]; });
     y.textIndent=!!L.indent;
+    try{ if(L.bubAlign)setBubbleTextAlign(L.bubAlign); if(L.rowAlign)setBubbleAlign(L.rowAlign); }catch(_){ if(L.bubAlign)y.bubbleTextAlign=L.bubAlign; if(L.rowAlign)y.bubbleAlign=L.rowAlign; }
+    if(['justify','left','center','right'].indexOf(L.narrAlign)>=0){ S.draftAlign=L.narrAlign; try{ if(typeof syncAlignSeg==='function')syncAlignSeg(); }catch(_){} }
     y.scriptNameBold=L.nameBold!==false;
     if(L.typoOn){ if(isFinite(+L.fs)){y.fs=+L.fs;y.bubbleFs=null;} if(isFinite(+L.lh))y.lh=+L.lh; if(isFinite(+L.ls))y.letterSpacing=+L.ls; }
     if(L.font)y.font=String(L.font);
