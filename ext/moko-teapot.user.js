@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.11.1
+// @version      1.12
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -310,7 +310,7 @@
   function jsave(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch (_) { return false; } }
   var DEF = {
     op: 30, bgColor: '', bgMode: null, g1: '#E0C3FC', g2: '#8EC5FC', gAngle: 160, font: '', custom: '', fontJa: '', fontZh: '',
-    tabTitle: '', favicon: '', narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
+    tabTitle: '', favicon: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
@@ -487,7 +487,7 @@
   /* 문단 → html. 괄호·따옴표 구간은 글자 단위로 따라가며 색을 입힌다 (태그를 넘어가도 이어짐) */
   function paraHTML(p, skipName, who) {
     var st = { par: 0, q: false }, out = [], first = true;
-    var skipLeft = typeof skipName === 'number' ? skipName : 0;
+    var skipLeft = typeof skipName === 'number' ? skipName : 0, dropQ = !!(skinCfg.stripQ && who);
     if (skipLeft) skipName = false;
     var pc = hex(who && mem(who).paren, hex(skinCfg.paren, DEF.paren)), qc = hex(skinCfg.dq, DEF.dq);
     /* 한자는 가나가 같은 문단에 있으면 일본어, 없으면 중국어로 본다 (발췌기와 같은 규칙) */
@@ -520,7 +520,7 @@
         col = (skinCfg.parenOn && st.par > 0) ? pc : (skinCfg.dqOn && st.q) ? qc : '';
         var lg = lang(ch);
         if (col !== cur || lg !== curL) { flush(); cur = col; curL = lg; }
-        buf += ch;
+        if (!(dropQ && isQ && !st.par)) buf += ch;   /* "" 삭제: 대사의 따옴표 기호만 빼고, 색 구간은 그대로 */
         if (closeP && st.par > 0) st.par--;
         if (isQ && !st.par && !quoteOpening && st.q && (ch === '"' || ch === '”' || ch === '」' || ch === '』')) st.q = false;
       }
@@ -610,9 +610,7 @@
     var tb = Math.max(15, r), td = Math.max(0, r - 15), ti = Math.max(0, r - 22);
     var css = ''
       + '[data-moko-src]{display:none!important}'
-      + '.moko-r{display:block;font-size:' + fs + 'px;line-height:' + lh + ';letter-spacing:' + ls + 'px;word-break:keep-all;overflow-wrap:break-word;text-align:left;margin:0 0 14px}'
-      + '.moko-r:last-child{margin-bottom:0}'
-      + '.moko-r.cont{margin-top:-8px}'
+      + '.moko-r{display:block;font-size:' + fs + 'px;line-height:' + lh + ';letter-spacing:' + ls + 'px;word-break:keep-all;overflow-wrap:break-word;text-align:left;margin:0}'
       + '.moko-r b{font-weight:700}'
       + '.moko-narr{color:' + hex(C.narr, DEF.narr) + ';text-align:' + al(C.narrAlign) + ';' + (C.indent ? 'text-indent:1em;' : '') + '}'
       + '.moko-n{display:flex;gap:12px;align-items:flex-start}'
@@ -622,8 +620,8 @@
       + '.moko-name{font-size:' + num(C.nameSize, 13, 9, 24) + 'px;font-weight:' + nw + ';margin-bottom:5px;line-height:1.25}'
       + '.moko-bub{--bub:' + bub + ';display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;position:relative;z-index:0;text-align:' + al(C.bubAlign) + ';background:' + bub + ';color:' + txt + ';padding:' + num(C.bpy, 9, 0, 40) + 'px ' + num(C.bpx, 13, 0, 40) + 'px;border-radius:' + r + 'px}'
       + '.moko-plain{color:' + txt + '}'
-      + '.moko-s{display:grid;grid-template-columns:var(--moko-ncol,96px) minmax(0,1fr);column-gap:14px;align-items:first baseline}'
-      + '.moko-sn{font-weight:' + nw + ';white-space:nowrap;min-width:0}.moko-hl{-webkit-box-decoration-break:clone;box-decoration-break:clone}'
+      + '.moko-s{display:grid;grid-template-columns:' + (C.scGapMode === 'end' ? 'max-content' : 'var(--moko-ncol,96px)') + ' minmax(0,1fr);column-gap:' + num(C.scGap, 14, 0, 80) + 'px;align-items:first baseline}'
+      + '.moko-sn{font-weight:' + nw + ';white-space:nowrap;min-width:0;text-align:' + (C.scGapMode === 'end' ? 'left' : al(C.scNameAlign)) + '}.moko-hl{-webkit-box-decoration-break:clone;box-decoration-break:clone}'
       + '.moko-m{position:relative;padding-left:50px}.moko-m.mine{padding-left:0;text-align:right}'
       + '.moko-m .moko-av{position:absolute;left:0;top:0;width:36px;height:36px}'
       + '.moko-m .moko-name{margin:0 3px 4px;text-align:left}.moko-m .moko-bub{max-width:78%}'
@@ -657,10 +655,11 @@
     var root = chatRoot(); if (!root) return;
     var names = {};
     root.querySelectorAll('div[class*="chat-md-image"]').forEach(function (md) {
-      var prev = '';
+      var prev = '', prevKind = '';   /* 줄 사이 간격: 같은 사람 이어 말하기 6px · 대사끼리 14px · 지문과 대사 사이는 설정값 */
+      var G = num(skinCfg.rowGap, 14, 0, 80);
       Array.prototype.forEach.call(md.children, function (p) {
         if (p.classList.contains('moko-r')) return;
-        if (p.tagName !== 'P' || !simpleP(p)) { prev = ''; return; }
+        if (p.tagName !== 'P' || !simpleP(p)) { prev = ''; prevKind = ''; return; }
         var li = lineInfo(p), name = li.name, cont = !!name && name === prev;
         if (name) names[name] = 1;
         var sig = renderVer + '|' + (cont ? 1 : 0) + '|' + name + '|' + p.innerHTML;
@@ -678,7 +677,10 @@
           row.innerHTML = rowHTML({ name: name, html: paraHTML(p, name ? li.skip : false, name) }, cont);
         }
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
-        prev = name;
+        var kind = name ? 'line' : 'narr';
+        var mt = !prevKind ? 0 : cont ? 6 : (kind !== prevKind ? G : (kind === 'narr' ? 16 : 14));
+        if (row.style.marginTop !== mt + 'px') row.style.marginTop = mt + 'px';
+        prev = name; prevKind = kind;
       });
     });
     /* 원래 문단이 사라진 줄은 치운다 */
@@ -791,7 +793,7 @@
     return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
       return {
         mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
-        indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
+        stripQ: !!C.stripQ, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
         font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
@@ -1038,6 +1040,8 @@
     + '.empty{color:#9A9CA3;font-size:12px;padding:14px 0;text-align:center}'
     + '.tabs button{font-size:12px;padding:0 2px}'
     + 'textarea{width:100%;height:84px;resize:vertical;border:0;border-radius:11px;padding:10px 12px;font:inherit;font-size:12px;color:#2B2C30;background:#fff;box-shadow:inset 0 0 0 1px #E3E3E7;outline:none}textarea:focus{box-shadow:inset 0 0 0 2px #2B2C30}'
+    + '.mdet{display:grid;grid-template-rows:0fr;transition:grid-template-rows .34s cubic-bezier(.2,.9,.25,1)}.mdet.open{grid-template-rows:1fr}'
+    + '.mdet-pad{padding-top:10px;opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .3s}.mdet.open .mdet-pad{opacity:1;transform:none;transition-delay:.08s}'
     + '.room{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:14px;background:#F6F6F8}'
     + '.room-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#C7C7CC;box-shadow:0 0 0 3px rgba(199,199,204,.25);transition:background .2s,box-shadow .2s}'
     + '.room-dot.own{background:#7BD88F;box-shadow:0 0 0 3px rgba(123,216,143,.25)}'
@@ -1143,10 +1147,20 @@
       + '<label class="hero" id="heroQ"><span class="it-l"><b>발췌기 모양으로 보기</b><small>대사는 인장 + 말풍선, 지문은 글로</small></span><input type="checkbox" class="sw" id="qon"></label>'
       + '<div id="qbody">'
       + acc('shape', '모드 · 모양', lbl('모드') + seg('mode', [['normal', '일반'], ['messenger', '메신저'], ['log', '로그'], ['script', '대본']])
-          + '<div class="hint" id="msgHint" style="display:none">멤버 탭에서 <b>사람 아이콘</b>을 누른 멤버가 내(페르소나) 말풍선으로 오른쪽에 떠요.</div>'
-          + '<div id="themeWrap">' + lbl('말풍선 테마') + seg('btheme', [['default', '기본'], ['corner', '모서리'], ['card', '카드']])
-          + '<div id="tailWrap" style="margin-top:4px">' + tog('tail', '말풍선 꼬리') + '</div></div>'
-          + tog('nameBold', '이름 굵게'))
+          /* 모드를 고르면 그 모드의 세부 설정이 아래로 펼쳐진다 */
+          + '<div class="mdet" data-m="normal messenger"><div class="acc-in"><div class="mdet-pad">'
+          + '<div class="hint" id="msgHint" style="display:none;margin-top:0">멤버 탭에서 <b>사람 아이콘</b>을 누른 멤버가 내(페르소나) 말풍선으로 오른쪽에 떠요. 내 말풍선 색은 [색]에서 바꿔요.</div>'
+          + lbl('말풍선 테마') + seg('btheme', [['default', '기본'], ['corner', '모서리'], ['card', '카드']])
+          + '<div id="tailWrap" style="margin-top:4px">' + tog('tail', '말풍선 꼬리') + '</div>'
+          + '</div></div></div>'
+          + '<div class="mdet" data-m="log"><div class="acc-in"><div class="mdet-pad"><div class="hint" style="margin-top:0">인장 + 이름 아래에 글이 말풍선 없이 이어져요. 글자 색은 [색]의 대사 글자 색을 따라요.</div></div></div></div>'
+          + '<div class="mdet" data-m="script"><div class="acc-in"><div class="mdet-pad">'
+          + lbl('이름 / 대사 간격 기준') + seg('scGapMode', [['column', '대사 시작선 맞춤'], ['end', '이름 끝 기준']])
+          + range('scGap', '이름과 대사 사이', 0, 60, 1)
+          + '<div id="scAlignWrap">' + lbl('이름 위치') + seg('scNameAlign', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + '</div>'
+          + '<div class="hint">이름 칸은 이 채팅에 나오는 이름 중 가장 긴 것에 맞춰요.</div>'
+          + '</div></div></div>'
+          + tog('nameBold', '이름 굵게') + tog('stripQ', '" " · 「」 삭제', '대사(말풍선)에서만 따옴표 기호를 지워요. 지문은 그대로'))
       + acc('color', '색', '<div class="chips"><span id="bubbleWrap">' + chip('bubble', '말풍선') + '</span>' + chip('text', '대사 글자') + chip('narr', '지문 글자')
           + '<span id="myWrap1">' + chip('myBubble', '내 말풍선') + '</span><span id="myWrap2">' + chip('myText', '내 글자') + '</span>'
           + '<span id="cardWrap">' + chip('cardLine', '카드 테두리') + '</span></div>'
@@ -1156,7 +1170,7 @@
       + acc('align', '정렬', lbl('지문') + seg('narrAlign', [['justify', '양쪽'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']])
           + lbl('말풍선 안 글') + seg('bubAlign', [['justify', '양쪽'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']])
           + '<div id="rowAlignWrap">' + lbl('말풍선 위치') + seg('rowAlign', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + '</div>')
-      + acc('size', '모서리 · 여백', range('radius', '모서리 둥글기', 0, 30, 1) + range('bpx', '안쪽 여백 (좌우)', 4, 30, 1) + range('bpy', '안쪽 여백 (위아래)', 2, 24, 1))
+      + acc('size', '간격 · 모서리 · 여백', range('rowGap', '지문과 말풍선 사이', 0, 60, 1) + range('radius', '모서리 둥글기', 0, 30, 1) + range('bpx', '안쪽 여백 (좌우)', 4, 30, 1) + range('bpy', '안쪽 여백 (위아래)', 2, 24, 1))
       + '</div></div>'
       /* 멤버 */
       + '<div class="sec" data-s="mem">' + lbl('인장 모양') + seg('shape', [['circle', '동그라미'], ['rounded', '둥근 네모'], ['square', '네모']])
@@ -1267,15 +1281,18 @@
       say('불러오는 중…');
       importData(d).then(function () { $('impBox').style.display = 'none'; say('불러왔어요!'); }, function () { say('불러오다 문제가 생겼어요. 저장 공간이 부족할 수 있어요.'); });
     }
-    ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign'].forEach(function (k) {
+    ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign', 'scGapMode', 'scNameAlign'].forEach(function (k) {
       $(k).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set(k, b.getAttribute('data-v')); });
     });
-    ['tail', 'parenOn', 'dqOn', 'indent', 'nameBold'].forEach(function (k) { $(k).addEventListener('change', function (e) { set(k, e.target.checked); }); });
+    ['tail', 'parenOn', 'dqOn', 'indent', 'nameBold', 'stripQ'].forEach(function (k) { $(k).addEventListener('change', function (e) { set(k, e.target.checked); }); });
     ['bubble', 'text', 'narr', 'cardLine', 'paren', 'dq', 'myBubble', 'myText'].forEach(function (k) {
       $(k).addEventListener('input', function (e) { skinCfg[k] = e.target.value.toUpperCase(); skinSave(); $(k + 'V').textContent = skinCfg[k]; rerender(); });
     });
     ['radius', 'bpx', 'bpy'].forEach(function (k) {
       $(k).addEventListener('input', function (e) { skinCfg[k] = Number(e.target.value); skinSave(); $(k + 'V').textContent = skinCfg[k] + 'px'; quoteCss(); });
+    });
+    ['scGap', 'rowGap'].forEach(function (k) {
+      $(k).addEventListener('input', function (e) { skinCfg[k] = Number(e.target.value); skinSave(); $(k + 'V').textContent = skinCfg[k] + 'px'; if (k === 'rowGap') scanQuotes(); else quoteCss(); });
     });
     /* 멤버 */
     var avFor = '';
@@ -1454,23 +1471,25 @@
     var AN = { justify: '양쪽', left: '왼쪽', center: '가운데', right: '오른쪽' };
     $('alignS').textContent = '지문 ' + AN[al(C.narrAlign)] + ' · 말풍선 ' + AN[al(C.bubAlign)];
     $('rowAlignWrap').style.display = C.mode === 'normal' ? '' : 'none';
-    ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign'].forEach(function (k) { r.querySelectorAll('#' + k + ' button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === C[k]); }); });
+    r.querySelectorAll('.mdet').forEach(function (d) { d.classList.toggle('open', d.getAttribute('data-m').split(' ').indexOf(C.mode) >= 0); });
+    $('scAlignWrap').style.display = C.scGapMode === 'end' ? 'none' : '';
+    ['scGap', 'rowGap'].forEach(function (k) { $(k).value = String(num(C[k], 14, 0, 80)); $(k + 'V').textContent = num(C[k], 14, 0, 80) + 'px'; });
+    ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign', 'scGapMode', 'scNameAlign'].forEach(function (k) { r.querySelectorAll('#' + k + ' button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === C[k]); }); });
     var MN = { normal: '일반', messenger: '메신저', log: '로그', script: '대본' }, BN = { 'default': '기본', corner: '모서리', card: '카드' };
     var bubbly = C.mode === 'normal' || C.mode === 'messenger';
     $('shapeS').textContent = MN[C.mode] + (bubbly ? ' · ' + BN[C.btheme] : '');
     $('msgHint').style.display = C.mode === 'messenger' ? '' : 'none';
-    $('themeWrap').style.display = bubbly ? '' : 'none';
     $('tailWrap').style.display = C.btheme === 'default' ? '' : 'none';
     $('cardWrap').style.display = bubbly && C.btheme === 'card' ? '' : 'none';
     $('bubbleWrap').style.display = bubbly ? '' : 'none';
     $('myWrap1').style.display = $('myWrap2').style.display = C.mode === 'messenger' ? '' : 'none';
-    ['tail', 'parenOn', 'dqOn', 'indent'].forEach(function (k) { $(k).checked = !!C[k]; });
+    ['tail', 'parenOn', 'dqOn', 'indent', 'stripQ'].forEach(function (k) { $(k).checked = !!C[k]; });
     $('nameBold').checked = C.nameBold !== false;
     ['bubble', 'text', 'narr', 'cardLine', 'paren', 'dq', 'myBubble', 'myText'].forEach(function (k) { var v = hex(C[k], DEF[k]); $(k).value = v.toLowerCase(); $(k).parentNode.style.background = v; $(k + 'V').textContent = v.toUpperCase(); });
     $('colorS').innerHTML = ['bubble', 'text', 'narr'].map(function (k) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:3px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);background:' + hex(C[k], DEF[k]) + '"></span>'; }).join('');
     $('narrS').textContent = C.indent ? '들여쓰기' : '';
     ['radius', 'bpx', 'bpy'].forEach(function (k) { $(k).value = String(C[k]); $(k + 'V').textContent = C[k] + 'px'; });
-    $('sizeS').textContent = C.radius + 'px · ' + C.bpx + '/' + C.bpy;
+    $('sizeS').textContent = '간격 ' + num(C.rowGap, 14, 0, 80) + ' · ' + C.radius + 'px';
     /* 멤버 */
     syncMembers(true);
     /* 글꼴 */
