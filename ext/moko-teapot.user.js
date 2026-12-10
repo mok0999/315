@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.10.1
+// @version      1.10.2
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -877,7 +877,7 @@
   var CSS = ''
     + ':host{all:initial}'
     + '*{box-sizing:border-box}'
-    + '.p{width:360px;display:flex;flex-direction:column;max-height:calc(100vh - 96px);border-radius:22px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);'
+    + '.p{width:360px;display:flex;flex-direction:column;height:min(max(50vh,440px),calc(100vh - 96px));border-radius:22px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);'
     + 'color:#2B2C30;font:500 13px/1.45 ' + UI_FONT + ';letter-spacing:-.01em;box-shadow:0 24px 60px rgba(20,20,30,.18),0 4px 14px rgba(20,20,30,.08),0 0 0 1px rgba(20,20,30,.06);'
     + 'opacity:0;transform:translateY(12px) scale(.96);transform-origin:100% 100%;transition:opacity .22s ease,transform .32s cubic-bezier(.2,.9,.25,1)}'
     + '.p.show{opacity:1;transform:none}'
@@ -890,7 +890,7 @@
     + '.tab-ind{position:absolute;top:4px;bottom:4px;left:4px;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(20,20,30,.1),0 0 0 .5px rgba(20,20,30,.05);transition:transform .3s cubic-bezier(.2,.9,.25,1),width .3s cubic-bezier(.2,.9,.25,1)}'
     + '.tabs button{position:relative;z-index:1;flex:1;height:30px;display:flex;align-items:center;justify-content:center;border-radius:10px;color:#8B8D93;font-weight:700;transition:color .2s}'
     + '.tabs button.on{color:#2B2C30}'
-    + '.bd{flex:1;min-height:0;overflow:auto;padding:4px 14px 14px;scrollbar-width:thin}'
+    + '.bd{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 14px;scrollbar-width:thin}'
     + '.sec{display:none}.sec.on{display:block;animation:in .32s cubic-bezier(.2,.9,.25,1)}'
     + '@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'
     + '.ft{padding:10px 18px 14px;border-top:1px solid #F0F0F2}'
