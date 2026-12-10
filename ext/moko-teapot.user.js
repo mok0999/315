@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.13
+// @version      1.13.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -310,7 +310,7 @@
   function jsave(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch (_) { return false; } }
   var DEF = {
     op: 30, bgColor: '', bgMode: null, g1: '#E0C3FC', g2: '#8EC5FC', gAngle: 160, font: '', custom: '', fontJa: '', fontZh: '',
-    tabTitle: '', favicon: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
+    tabTitle: '', favicon: '', cmpPhText: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
@@ -876,6 +876,7 @@
     return '';
   }
   function watchRoom() {
+    markComposer();   /* 티팟이 입력창을 새로 그리면 안내문 글귀를 다시 넣는다 */
     if (paneOpen && pane) { var el = pane.__r.getElementById('roomName'); if (el && curRoom) { var nm = chatRoomName(); if (nm && el.textContent !== nm) el.textContent = nm; } }
     var r = roomId();
     if (r === curRoom) return;
@@ -894,6 +895,16 @@
     if (box && !box.hasAttribute('data-moko-cmp')) {
       var old = document.querySelector('[data-moko-cmp]'); if (old && old !== box) old.removeAttribute('data-moko-cmp');
       box.setAttribute('data-moko-cmp', '');
+    }
+    /* 안내문 글귀: 티팟 원래 글귀는 기억해 두고, 비우면 되돌린다 */
+    if (ta) {
+      var want = typeof skinCfg !== 'undefined' && skinCfg ? String(skinCfg.cmpPhText || '') : '';
+      if (want) {
+        if (!ta.hasAttribute('data-moko-ph')) ta.setAttribute('data-moko-ph', ta.getAttribute('placeholder') || '');
+        if (ta.getAttribute('placeholder') !== want) ta.setAttribute('placeholder', want);
+      } else if (ta.hasAttribute('data-moko-ph')) {
+        ta.setAttribute('placeholder', ta.getAttribute('data-moko-ph')); ta.removeAttribute('data-moko-ph');
+      }
     }
   }
   function applyComposer() {
@@ -1236,6 +1247,7 @@
       /* 입력창 */
       + '<div class="sec" data-s="cmp">'
       + '<div class="cmpv" id="cmpv"><span class="cmpv-t" id="cmpvT">메시지를 입력하세요...</span><span class="cmpv-s" id="cmpvS"><svg viewBox="0 0 33 33"><rect x="0.5" y="0.16" width="32" height="32" rx="9"/><path d="M11.58 22.02c-.26.1-.5.08-.73-.07-.23-.15-.35-.36-.35-.65v-2.89c0-.18.05-.34.15-.48.1-.14.25-.23.43-.27l5.62-1.4-5.62-1.39c-.18-.04-.32-.13-.43-.27-.1-.14-.15-.3-.15-.48v-2.89c0-.28.12-.5.35-.65.23-.15.47-.17.73-.07l11.93 5.04c.32.14.48.38.48.72s-.16.57-.48.72l-11.93 5.04z"/></svg></span></div>'
+      + lbl('안내문 글귀') + '<div class="row"><input type="text" id="cmpPhText" class="grow" maxlength="80" placeholder="비우면 티팟 원래 글귀"><button type="button" class="btn" id="cmpPhClr">원래대로</button></div>'
       + lbl('입력 상자') + '<div class="chips">' + chip('cmpBg', '상자') + chip('cmpLine', '테두리') + chip('cmpText', '글자') + chip('cmpPh', '안내문') + '</div>'
       + lbl('전송 버튼') + '<div class="chips">' + chip('sendBg', '버튼') + chip('sendArrow', '화살표') + '</div>'
       + lbl('전송 버튼 이미지') + '<div class="row"><button type="button" class="fav" id="sendPick"></button><span class="grow hint" style="margin:0">정사각형으로 잘라서 버튼 자리에 넣어요. 배경이 투명한 PNG가 잘 어울려요.</span></div>'
@@ -1433,6 +1445,8 @@
     Object.keys(CMP_DEF).forEach(function (k) {
       $(k).addEventListener('input', function (e) { skinCfg[k] = e.target.value.toUpperCase(); skinSave(); applyComposer(); syncCmpPreview(); });
     });
+    $('cmpPhText').addEventListener('input', function (e) { skinCfg.cmpPhText = e.target.value.slice(0, 80); skinSave(); markComposer(); syncCmpPreview(); });
+    $('cmpPhClr').addEventListener('click', function () { skinCfg.cmpPhText = ''; skinSave(); markComposer(); syncPane(); });
     function pickSend() { $('sendfile').click(); }
     $('sendPick').addEventListener('click', pickSend); $('sendPick2').addEventListener('click', pickSend);
     $('sendfile').addEventListener('change', function (e) {
@@ -1463,6 +1477,8 @@
     if (!pane) return; var r = pane.__r, C = skinCfg, g = function (k) { return HEX.test(C[k] || '') ? C[k] : CMP_DEF[k]; };
     var v = r.getElementById('cmpv'); v.style.background = g('cmpBg'); v.style.borderColor = g('cmpLine');
     r.getElementById('cmpvT').style.color = g('cmpPh');
+    var ta = document.querySelector('textarea[data-moko-ph]') || document.querySelector('textarea');
+    r.getElementById('cmpvT').textContent = C.cmpPhText || (ta && (ta.getAttribute('data-moko-ph') || ta.getAttribute('placeholder'))) || '메시지를 입력하세요...';
     var sb = r.getElementById('cmpvS');
     sb.querySelector('rect').style.fill = g('sendBg'); sb.querySelector('path').style.fill = g('sendArrow');
     sb.style.backgroundImage = C.sendImg ? 'url("' + C.sendImg + '")' : 'none';
@@ -1581,6 +1597,7 @@
       var v = HEX.test(C[k] || '') ? C[k] : CMP_DEF[k];
       $(k).value = v.toLowerCase(); $(k).parentNode.style.background = v; $(k + 'V').textContent = HEX.test(C[k] || '') ? v : '티팟 기본';
     });
+    if (r.activeElement !== $('cmpPhText')) $('cmpPhText').value = C.cmpPhText || '';
     $('sendPick').style.backgroundImage = C.sendImg ? 'url("' + C.sendImg + '")' : 'none';
     $('sendPick').innerHTML = C.sendImg ? '' : ICON.img;
     syncCmpPreview();
