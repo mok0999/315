@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.10.2
-// @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
+// @version      1.11.1
+// @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
 // @run-at       document-idle
@@ -125,7 +125,7 @@
     frame.style.transform = 'scale(' + (1 / z) + ')';
   }
   function wantLook() {
-    return typeof skinCfg !== 'undefined' && skinCfg && skinCfg.quote && skinCfg.sendLook !== false && window.matchMedia && window.matchMedia('(pointer:fine)').matches;
+    return typeof skinCfg !== 'undefined' && skinCfg && skinCfg.quote && skinCfg.sendLook !== false;
   }
   function postSend(text) {
     buildLook().then(function (look) {
@@ -364,6 +364,9 @@
       r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
     });
   }
+  function idbGet(k) { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; }); }).catch(function () { return null; }); }
+  function idbKeys() { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = function () { res(q.result || []); }; q.onerror = function () { res([]); }; }); }).catch(function () { return []; }); }
+  function idbPut(k, v) { return idb().then(function (db) { return new Promise(function (res) { var t = db.transaction('kv', 'readwrite'); if (v) t.objectStore('kv').put(v, k); else t.objectStore('kv').delete(k); t.oncomplete = function () { res(); }; t.onerror = function () { res(); }; }); }).catch(function () {}); }
   function bgGet() { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').get(bgKey()); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; }); }).catch(function () { return null; }); }
   function bgSet(blob) { return idb().then(function (db) { return new Promise(function (res) { var t = db.transaction('kv', 'readwrite'); var k = bgKey(); if (blob) t.objectStore('kv').put(blob, k); else t.objectStore('kv').delete(k); t.oncomplete = function () { res(); }; t.onerror = function () { res(); }; }); }).catch(function () {}); }
 
@@ -735,9 +738,23 @@
     img.onerror = function () { close(); alert('이미지를 불러오지 못했어요.'); };
     img.src = url;
     zoom.addEventListener('input', function () { scaleTo(parseFloat(zoom.value), BOX / 2, BOX / 2); });
-    box.addEventListener('pointerdown', function (e) { drag = { sx: e.clientX, sy: e.clientY, ox: c.x, oy: c.y }; box.classList.add('g'); try { box.setPointerCapture(e.pointerId); } catch (_) {} });
-    box.addEventListener('pointermove', function (e) { if (!drag) return; c.x = drag.ox + e.clientX - drag.sx; c.y = drag.oy + e.clientY - drag.sy; clamp(); apply(); });
-    function up() { drag = null; box.classList.remove('g'); }
+    /* 한 손가락(마우스)은 끌기, 두 손가락은 벌리고 오므려서 크기 */
+    var pts = {}, pinch = null;
+    function two() { var k = Object.keys(pts); return k.length >= 2 ? [pts[k[0]], pts[k[1]]] : null; }
+    box.addEventListener('pointerdown', function (e) {
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY }; try { box.setPointerCapture(e.pointerId); } catch (_) {}
+      var t = two();
+      if (t) { var b = box.getBoundingClientRect(); pinch = { d: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) || 1, s: c.s, cx: (t[0].x + t[1].x) / 2 - b.left, cy: (t[0].y + t[1].y) / 2 - b.top }; drag = null; }
+      else { drag = { sx: e.clientX, sy: e.clientY, ox: c.x, oy: c.y }; box.classList.add('g'); }
+    });
+    box.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId]) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var t = two();
+      if (t && pinch) { scaleTo(pinch.s * Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) / pinch.d, pinch.cx, pinch.cy); return; }
+      if (!drag) return; c.x = drag.ox + e.clientX - drag.sx; c.y = drag.oy + e.clientY - drag.sy; clamp(); apply();
+    });
+    function up(e) { if (e) delete pts[e.pointerId]; if (!two()) pinch = null; if (!Object.keys(pts).length) { drag = null; box.classList.remove('g'); } }
     box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
     box.addEventListener('wheel', function (e) { e.preventDefault(); var b = box.getBoundingClientRect(); scaleTo(c.s * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0022)), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
     r.querySelector('.no').addEventListener('click', close);
@@ -792,6 +809,38 @@
     }).join('\n\n');
   }
 
+  /* --- 설정 내보내기 · 불러오기 (다른 기기·브라우저로 옮기기) --- */
+  function blobToData(b) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result || '')); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); }); }
+  function dataToBlob(u) {
+    var m = /^data:([^;,]+)?(;base64)?,(.*)$/.exec(u || ''); if (!m) return null;
+    var bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: m[1] || 'application/octet-stream' });
+  }
+  function exportData() {
+    return idbKeys().then(function (keys) {
+      keys = keys.filter(function (k) { return /^bg(:|$)/.test(String(k)); });
+      return Promise.all(keys.map(function (k) { return idbGet(k).then(function (b) { return b ? blobToData(b) : ''; }); })).then(function (vals) {
+        var bgs = {}; keys.forEach(function (k, i) { if (vals[i]) bgs[k] = vals[i]; });
+        var g = JSON.parse(JSON.stringify(globalCfg)); delete g.ui;
+        return { app: 'moko-teapot', v: 1, at: Date.now(), global: g, rooms: rooms, avatars: avatars, bg: bgs };
+      });
+    });
+  }
+  function importData(d) {
+    var ui = globalCfg.ui;
+    var g = fill(Object.assign({}, d.global || {})); g.ui = ui; g.__v15 = 1; if (!g.names || typeof g.names !== 'object') g.names = {};
+    var nr = d.rooms && typeof d.rooms === 'object' ? d.rooms : {}, na = d.avatars && typeof d.avatars === 'object' ? d.avatars : {};
+    if (!jsave(SKIN_KEY, g) || !jsave(ROOMS_KEY, nr) || !jsave(AV_KEY, na)) return Promise.reject();
+    globalCfg = g; rooms = nr; avatars = na;
+    return idbKeys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return /^bg(:|$)/.test(String(k)); }).map(function (k) { return idbPut(k, null); }));
+    }).then(function () {
+      var bg = d.bg || {};
+      return Promise.all(Object.keys(bg).filter(function (k) { return /^bg(:|$)/.test(k); }).map(function (k) { var b = dataToBlob(bg[k]); return b ? idbPut(k, b) : null; }));
+    }).then(reloadRoom);
+  }
+
   /* 방 설정 켜기·끄기 / 방이 바뀌었을 때 */
   function reloadRoom() {
     skinCfg = activeCfg();
@@ -836,6 +885,8 @@
   function applySkin() { applyBg(); applyFont(); quoteCss(); scanQuotes(); }
 
   /* --- 관리자 창 --- */
+  /* 폰(손가락 화면)이면 관리자 창을 아래에서 올라오는 시트로 */
+  var MOBILE = !!(window.matchMedia && (window.matchMedia('(pointer:coarse)').matches || window.matchMedia('(max-width:640px)').matches));
   var pane = null, fab = null, fabRoot = null, tab = 'cut', paneOpen = false, hideTimer = 0;
   var GRADS = [
     ['#FBD3E9', '#BB377D'], ['#E0C3FC', '#8EC5FC'], ['#FDFCFB', '#E2D1C3'], ['#A1C4FD', '#C2E9FB'],
@@ -846,7 +897,8 @@
   function makeFab() {
     if (fab) return;
     fab = document.createElement('div');
-    fab.style.cssText = 'all:initial;position:fixed;right:18px;bottom:18px;z-index:2147483645';
+    fab.style.cssText = MOBILE ? 'all:initial;position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:2147483645'
+      : 'all:initial;position:fixed;right:18px;bottom:18px;z-index:2147483645';
     fabRoot = fab.attachShadow({ mode: 'open' });
     fabRoot.innerHTML = '<style>'
       + 'button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px 0 13px;border-radius:19px;background:rgba(255,255,255,.92);'
@@ -860,7 +912,27 @@
     fabRoot.querySelector('button').addEventListener('click', function () { if (paneOpen) hidePane(); else openPane(); });
     document.documentElement.appendChild(fab);
   }
-  function fabState() { if (fabRoot) fabRoot.querySelector('button').classList.toggle('on', paneOpen); }
+  function fabState() {
+    if (fabRoot) fabRoot.querySelector('button').classList.toggle('on', paneOpen);
+    if (hdrBtn) hdrBtn.style.background = paneOpen ? 'rgba(0,0,0,.08)' : 'transparent';
+  }
+  /* (폰) 떠 있는 [관리] 버튼 대신, 티팟 머리말의 톱니바퀴(채팅 설정) 바로 왼쪽에 아이콘 하나 */
+  var hdrBtn = null;
+  function placeHeaderBtn() {
+    var gear = document.querySelector('button[aria-label="채팅 설정"]');
+    if (!gear || !gear.parentNode) return;
+    if (!hdrBtn) {
+      hdrBtn = document.createElement('button');
+      hdrBtn.type = 'button';
+      hdrBtn.setAttribute('aria-label', '관리자 창');
+      hdrBtn.setAttribute('data-moko-hdr', '');
+      hdrBtn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s';
+      hdrBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:block"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+      hdrBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (paneOpen) hidePane(); else openPane(); });
+    }
+    if (hdrBtn.parentNode !== gear.parentNode || hdrBtn.nextSibling !== gear) gear.parentNode.insertBefore(hdrBtn, gear);
+    hdrBtn.style.color = getComputedStyle(gear).color;
+  }
 
   /* 작은 부품들 */
   function chip(id, label) { return '<label class="chip"><span class="sw-c"><input type="color" id="' + id + '"></span><span class="chip-t"><b>' + label + '</b><em id="' + id + 'V"></em></span></label>'; }
@@ -965,6 +1037,7 @@
     + '.sp .btn{height:30px;padding:0 10px;font-size:12px}'
     + '.empty{color:#9A9CA3;font-size:12px;padding:14px 0;text-align:center}'
     + '.tabs button{font-size:12px;padding:0 2px}'
+    + 'textarea{width:100%;height:84px;resize:vertical;border:0;border-radius:11px;padding:10px 12px;font:inherit;font-size:12px;color:#2B2C30;background:#fff;box-shadow:inset 0 0 0 1px #E3E3E7;outline:none}textarea:focus{box-shadow:inset 0 0 0 2px #2B2C30}'
     + '.room{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:14px;background:#F6F6F8}'
     + '.room-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#C7C7CC;box-shadow:0 0 0 3px rgba(199,199,204,.25);transition:background .2s,box-shadow .2s}'
     + '.room-dot.own{background:#7BD88F;box-shadow:0 0 0 3px rgba(123,216,143,.25)}'
@@ -986,6 +1059,16 @@
     + '.tabprev{display:flex;align-items:center;gap:8px;height:38px;margin-top:6px;padding:0 12px;border-radius:12px 12px 0 0;background:#fff;box-shadow:0 0 0 1px #ECECEF;max-width:250px}'
     + '.tp-ic{flex:0 0 auto;width:16px;height:16px;border-radius:3px;background:#E3E3E7 center/cover no-repeat}'
     + '.tp-t{flex:1;min-width:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tp-x{color:#9A9CA3}'
+    + (MOBILE ? ''
+      + '.dim{position:fixed;inset:0;background:rgba(20,20,24,.32);opacity:0;transition:opacity .25s}.dim.show{opacity:1}'
+      + '.p{position:fixed;left:0;right:0;bottom:0;width:auto;height:min(60vh,calc(100vh - 60px))!important;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);transform:translateY(100%);opacity:1;transition:transform .34s cubic-bezier(.2,.9,.25,1)}'
+      + '.p.show{transform:none}'
+      + '.grab{width:38px;height:5px;border-radius:3px;background:#DADADF;margin:8px auto 0}'
+      + '.hd{padding-top:8px}'
+      + 'select,input[type=text],textarea{font-size:16px!important}'   /* 아이폰이 입력칸 누를 때 확대하지 않게 */
+      + '.tabs button[data-t="tab"]{display:none}'
+      + '.x:hover{transform:none}'
+      : '')
     + '.fav{flex:0 0 auto;width:56px;height:56px;border-radius:14px;background:#F3F3F5 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#9A9CA3;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);transition:filter .15s}.fav:hover{filter:brightness(.96)}.fav svg{width:22px;height:22px}';
 
   function showPane() {
@@ -993,14 +1076,16 @@
     pane.style.display = 'block';
     paneOpen = true; fabState();
     var p = pane.__r.querySelector('.p');
-    requestAnimationFrame(function () { requestAnimationFrame(function () { p.classList.add('show'); moveInd(); }); });
+    var dm = pane.__r.querySelector('.dim');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { p.classList.add('show'); if (dm) dm.classList.add('show'); moveInd(); }); });
   }
   function hidePane() {
     if (!pane) return;
     paneOpen = false; fabState();
     pane.__r.querySelector('.p').classList.remove('show');
+    var dm = pane.__r.querySelector('.dim'); if (dm) dm.classList.remove('show');
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(function () { if (!paneOpen) pane.style.display = 'none'; }, 260);
+    hideTimer = setTimeout(function () { if (!paneOpen) pane.style.display = 'none'; }, MOBILE ? 340 : 260);
   }
   /* 탭·세그먼트의 흰 알약을 고른 칸으로 미끄러뜨린다 */
   function moveInd() {
@@ -1027,10 +1112,12 @@
   function openPane() {
     if (pane) { showPane(); syncPane(); return; }
     pane = document.createElement('div');
-    pane.style.cssText = 'all:initial;position:fixed;right:18px;bottom:66px;z-index:2147483645;display:none';
+    pane.style.cssText = MOBILE ? 'all:initial;position:fixed;inset:0;z-index:2147483645;display:none'
+      : 'all:initial;position:fixed;right:18px;bottom:66px;z-index:2147483645;display:none';
     var r = pane.attachShadow({ mode: 'open' });
     r.innerHTML = '<style>' + CSS + '</style>'
-      + '<div class="p">'
+      + (MOBILE ? '<div class="dim"></div>' : '')
+      + '<div class="p">' + (MOBILE ? '<div class="grab"></div>' : '')
       + '<div class="hd"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>'
       + '<span class="ttl"><b>관리자 창</b><small>이 브라우저의 티팟에만 적용돼요</small></span>'
       + '<button class="x" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
@@ -1043,6 +1130,13 @@
       + '<div class="card">' + tog('sendLook', '발췌할 때 꾸민 모양 그대로', '발췌기 모양으로 보기를 켰을 때, 꾸민 설정을 발췌기에 같이 넘겨요') + '</div>'
       + '<div class="hint" id="roomCount" style="margin-top:10px"></div>'
       + '<div class="hint">멤버(인장·별명·색)는 모든 채팅방이 함께 써요.</div>'
+      + lbl('설정 옮기기') + '<div class="card" style="padding:12px 14px">'
+      + '<div class="row"><button type="button" class="btn grow" id="expFile">파일로 내보내기</button><button type="button" class="btn grow" id="expCopy">코드 복사</button></div>'
+      + '<div class="row" style="margin-top:6px"><button type="button" class="btn grow" id="impFile">파일 불러오기</button><button type="button" class="btn grow" id="impPaste">코드 붙여넣기</button></div>'
+      + '<div id="impBox" style="display:none;margin-top:8px"><textarea id="impText" placeholder="복사한 설정 코드를 여기에 붙여 넣어 주세요"></textarea>'
+      + '<div class="row" style="margin-top:6px"><button type="button" class="btn ghost grow" id="impCancel">취소</button><button type="button" class="btn dark grow" id="impGo">불러오기</button></div></div>'
+      + '<input type="file" id="impInput" accept=".json,application/json,text/plain" hidden>'
+      + '<div class="hint" id="ioMsg">모든 채팅방 설정·멤버·인장·배경 사진까지 한 번에 담겨요. 다른 기기(폰·PC)나 브라우저에서 불러오면 똑같이 꾸며져요.</div></div>'
       + '</div>'
       /* 말풍선 */
       + '<div class="sec" data-s="bubble">'
@@ -1114,6 +1208,7 @@
       syncPane();
     }
     r.querySelector('.x').addEventListener('click', hidePane);
+    if (MOBILE) r.querySelector('.dim').addEventListener('click', hidePane);
     r.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tab = b.getAttribute('data-t'); syncPane(); }); });
     r.querySelectorAll('.acc-h').forEach(function (h) {
       h.addEventListener('click', function () {
@@ -1136,6 +1231,42 @@
       setRoomOwn(!same);
     });
     $('sendLook').addEventListener('change', function (e) { set('sendLook', e.target.checked, 'none'); });
+    function say(t) { $('ioMsg').textContent = t; }
+    $('expFile').addEventListener('click', function () {
+      say('담는 중…');
+      exportData().then(function (d) {
+        var blob = new Blob([JSON.stringify(d)], { type: 'application/json' }), u = URL.createObjectURL(blob), a = document.createElement('a');
+        var dt = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        a.href = u; a.download = 'moko-teapot-' + dt.getFullYear() + pad(dt.getMonth() + 1) + pad(dt.getDate()) + '.json';
+        document.documentElement.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+        say('파일로 내보냈어요. 다른 기기에서 [파일 불러오기]로 열면 돼요.');
+      });
+    });
+    $('expCopy').addEventListener('click', function () {
+      say('담는 중…');
+      exportData().then(function (d) {
+        var code = 'MOKO1:' + JSON.stringify(d);
+        var ok = function () { say('코드를 복사했어요 (' + Math.round(code.length / 1024) + 'KB). 다른 기기에서 [코드 붙여넣기]에 넣어 주세요.'); };
+        var fallback = function () { var ta = $('impText'); $('impBox').style.display = ''; ta.value = code; ta.select(); try { document.execCommand('copy'); ok(); } catch (_) { say('자동 복사가 막혀서 아래 칸에 코드를 띄웠어요. 직접 복사해 주세요.'); } };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(ok, fallback); else fallback();
+      });
+    });
+    $('impFile').addEventListener('click', function () { $('impInput').click(); });
+    $('impInput').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+      f.text().then(function (t) { doImport(t); });
+    });
+    $('impPaste').addEventListener('click', function () { $('impBox').style.display = ''; $('impText').value = ''; $('impText').focus(); });
+    $('impCancel').addEventListener('click', function () { $('impBox').style.display = 'none'; });
+    $('impGo').addEventListener('click', function () { doImport($('impText').value); });
+    function doImport(t) {
+      var d = null;
+      try { d = JSON.parse(String(t || '').trim().replace(/^MOKO1:/, '')); } catch (_) {}
+      if (!d || d.app !== 'moko-teapot') { say('설정 코드가 아니에요. 내보낸 파일이나 코드를 그대로 넣어 주세요.'); return; }
+      if (!confirm('지금 이 브라우저의 설정을 불러온 설정으로 바꿀까요? (지금 설정은 사라져요)')) return;
+      say('불러오는 중…');
+      importData(d).then(function () { $('impBox').style.display = 'none'; say('불러왔어요!'); }, function () { say('불러오다 문제가 생겼어요. 저장 공간이 부족할 수 있어요.'); });
+    }
     ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign'].forEach(function (k) {
       $(k).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set(k, b.getAttribute('data-v')); });
     });
@@ -1412,14 +1543,14 @@
     } finally { tabBusy = false; }
   }
 
-  var isPC = window.matchMedia && window.matchMedia('(pointer:fine)').matches;
-  if (isPC) {
+  /* 관리자 창 꾸미기: PC·폰 모두 (탭 이름·파비콘은 폰에서 안 보이니 탭만 숨김) */
+  if (true) {
     bgGet().then(function (b) {
       if (b) bgUrl = URL.createObjectURL(b);
       if (!skinCfg.bgMode) { skinCfg.bgMode = bgUrl ? 'image' : HEX.test(skinCfg.bgColor || '') ? 'color' : 'none'; skinSave(); }   /* 1.5 이전 설정 옮기기 */
       applySkin();
     });
-    makeFab();
+    if (MOBILE) placeHeaderBtn(); else makeFab();
     try { if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('관리자 창 (발췌·말풍선·멤버·글꼴·배경·탭)', openPane); } catch (_) {}
     applyTab();
     /* 티팟이 페이지를 옮길 때 탭 이름·아이콘을 다시 써 넣으니, 머리 부분이 바뀌면 다시 맞춘다 */
@@ -1431,10 +1562,11 @@
     var skinTimer = 0;
     new MutationObserver(function (list) {
       /* 내가 그린 줄만 바뀐 거면 무시 */
-      var mine = list.every(function (m) { var t = m.target.nodeType === 1 ? m.target : m.target.parentNode; return t && t.closest && t.closest('.moko-r,[data-moko-bg]'); });
+      var mine = list.every(function (m) { var t = m.target.nodeType === 1 ? m.target : m.target.parentNode; return t && t.closest && t.closest('.moko-r,[data-moko-bg],[data-moko-hdr]'); });
       if (mine || skinTimer) return;
       skinTimer = setTimeout(function () {
         skinTimer = 0;
+        if (MOBILE) placeHeaderBtn();
         applyBg();
         if (skinCfg.quote) queueScan();
       }, 150);
