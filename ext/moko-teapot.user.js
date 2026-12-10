@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.7
+// @version      1.7.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -1032,7 +1032,7 @@
     $('clr').addEventListener('click', function () { bgSet(null).then(function () { if (bgUrl) URL.revokeObjectURL(bgUrl); bgUrl = ''; applyBg(); syncPane(); }); });
     $('op').addEventListener('input', function (e) { skinCfg.op = Number(e.target.value); skinSave(); applyBg(); $('opV').textContent = skinCfg.op + '%'; });
     /* 탭 */
-    $('tabTitle').addEventListener('input', function (e) { skinCfg.tabTitle = e.target.value.slice(0, 120); skinSave(); applyTab(); syncTabPreview(); });
+    $('tabTitle').addEventListener('input', function (e) { skinCfg.tabTitle = e.target.value.slice(0, 120); skinSave(); tabPauseUntil = 0; applyTab(); syncTabPreview(); });
     $('tabTitleClr').addEventListener('click', function () { skinCfg.tabTitle = ''; skinSave(); applyTab(); syncPane(); });
     function pickFav() { $('favfile').click(); }
     $('favPick').addEventListener('click', pickFav); $('favPick2').addEventListener('click', pickFav);
@@ -1063,7 +1063,7 @@
     if (!pane) return; var r = pane.__r, $ = function (id) { return r.getElementById(id); };
     var fav = skinCfg.favicon || origFav();
     $('tpIc').style.backgroundImage = fav ? 'url("' + fav + '")' : 'none';
-    $('tpT').textContent = skinCfg.tabTitle || origTitle || document.title;
+    $('tpT').textContent = skinCfg.tabTitle || origTitle() || document.title;
     $('favPick').style.backgroundImage = skinCfg.favicon ? 'url("' + skinCfg.favicon + '")' : 'none';
     $('favPick').innerHTML = skinCfg.favicon ? '' : ICON.img;
   }
@@ -1156,7 +1156,22 @@
   }
 
   /* --- 브라우저 탭 이름 · 파비콘 --- */
-  var origTitle = '', favLink = null, tabBusy = false;
+  var titleEl = null, favLink = null, tabBusy = false;
+  function origTitle() { var e = document.head && document.head.querySelector('title:not([data-moko-title])'); return e ? e.textContent : ''; }
+  /* 티팟도 탭 이름을 계속 다시 쓰면 둘이 끝없이 주고받다 화면이 멈춘다.
+     그래서 바로 맞서지 않고 잠깐 뒤에 한 번만 맞추고, 너무 자주 부딪히면 잠시 쉰다. */
+  var tabTimer = 0, tabHits = [], tabPauseUntil = 0;
+  function queueTab() {
+    if (tabTimer || Date.now() < tabPauseUntil) return;
+    tabTimer = setTimeout(function () {
+      tabTimer = 0;
+      var now = Date.now();
+      tabHits = tabHits.filter(function (t) { return now - t < 5000; });
+      tabHits.push(now);
+      if (tabHits.length > 12) { tabPauseUntil = now + 15000; tabHits = []; return; }
+      applyTab();
+    }, 300);
+  }
   function origFav() {
     var l = document.querySelector('link[rel~="icon"]:not([data-moko-fav])');
     return l ? (l.getAttribute('data-moko-href') || l.href) : '';
@@ -1165,16 +1180,21 @@
     if (tabBusy) return; tabBusy = true;
     try {
       var t = String(skinCfg.tabTitle || '');
-      if (t) {
-        if (document.title !== t) { origTitle = document.title; document.title = t; }
-      } else if (origTitle) { document.title = origTitle; origTitle = ''; }
+      /* 티팟의 <title> 은 그대로 두고, 내 <title> 을 머리 맨 앞에 하나 더 둔다.
+         탭에는 맨 앞 <title> 이 보이니 티팟이 자기 제목을 고쳐도 서로 부딪히지 않는다. */
+      var h = document.head;
+      if (t && h) {
+        if (!titleEl) { titleEl = document.createElement('title'); titleEl.setAttribute('data-moko-title', ''); }
+        if (h.querySelector('title') !== titleEl) h.insertBefore(titleEl, h.firstChild);
+        if (titleEl.textContent !== t) titleEl.textContent = t;
+      } else if (titleEl) { titleEl.remove(); titleEl = null; }
       var icons = document.querySelectorAll('link[rel~="icon"]:not([data-moko-fav]),link[rel="apple-touch-icon"]');
       if (skinCfg.favicon) {
         /* 티팟 아이콘 주소는 기억해 두고 내 그림으로 바꿔 둔다 (끄면 되돌림) */
         icons.forEach(function (l) { if (!l.hasAttribute('data-moko-href')) l.setAttribute('data-moko-href', l.getAttribute('href') || ''); if (l.getAttribute('href') !== skinCfg.favicon) l.setAttribute('href', skinCfg.favicon); });
         if (!favLink || !favLink.isConnected) { favLink = document.createElement('link'); favLink.rel = 'icon'; favLink.setAttribute('data-moko-fav', ''); (document.head || document.documentElement).appendChild(favLink); }
         if (favLink.getAttribute('href') !== skinCfg.favicon) favLink.setAttribute('href', skinCfg.favicon);
-        var h = document.head; if (h && h.lastElementChild !== favLink) h.appendChild(favLink);
+        if (h && h.lastElementChild !== favLink) h.appendChild(favLink);
       } else {
         icons.forEach(function (l) { if (l.hasAttribute('data-moko-href')) { l.setAttribute('href', l.getAttribute('data-moko-href')); l.removeAttribute('data-moko-href'); } });
         if (favLink) { favLink.remove(); favLink = null; }
@@ -1193,7 +1213,7 @@
     try { if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('관리자 창 (말풍선·멤버·글꼴·배경·탭)', openPane); } catch (_) {}
     applyTab();
     /* 티팟이 페이지를 옮길 때 탭 이름·아이콘을 다시 써 넣으니, 머리 부분이 바뀌면 다시 맞춘다 */
-    if (document.head) new MutationObserver(function () { if (skinCfg.tabTitle || skinCfg.favicon) applyTab(); }).observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
+    if (document.head) new MutationObserver(function () { if (!tabBusy && (skinCfg.tabTitle || skinCfg.favicon)) queueTab(); }).observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
     window.addEventListener('focus', function () { if (paneOpen) syncPane(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && paneOpen) hidePane(); });
     window.__mokoTeapotSkin = openPane;
