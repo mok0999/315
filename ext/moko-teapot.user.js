@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.7.1
+// @version      1.8
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -84,16 +84,19 @@
       + '.bar b{flex:1;font-size:15px;letter-spacing:-.01em}'
       + 'button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 12px;border-radius:17px;background:#F1F1F1;font:inherit;font-size:13px;color:inherit}'
       + 'button.x{width:34px;padding:0;font-size:20px;font-weight:400}'
-      + 'iframe{flex:1 1 auto;width:100%;border:0;background:#fff}'
+      + '.fw{flex:1 1 auto;position:relative;overflow:hidden;background:#fff}'
+      + 'iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}'
       + '</style>'
       + '<div class="wrap"><div class="bar"><button class="x" type="button" aria-label="닫기">×</button><b>채팅 발췌기</b>'
       + '<button class="nt" type="button">새 탭에서 열기</button></div>'
-      + '<iframe allow="clipboard-read; clipboard-write; web-share; fullscreen" title="채팅 발췌기"></iframe></div>';
+      + '<div class="fw"><iframe allow="clipboard-read; clipboard-write; web-share; fullscreen" title="채팅 발췌기"></iframe></div></div>';
     frame = root.querySelector('iframe');
     frame.addEventListener('load', function () {
       frameReady = true;
-      if (pending) { var t = pending; pending = ''; frame.src = sendUrl(t); }
+      if (pending) { var t = pending; pending = ''; if (wantLook()) postSend(t); else frame.src = sendUrl(t); }
     });
+    fitFrame();
+    window.addEventListener('resize', fitFrame);
     root.querySelector('.x').addEventListener('click', close);
     root.querySelector('.nt').addEventListener('click', function () {
       window.open(lastSent ? sendUrl(lastSent) : APP, '_blank', 'noopener');
@@ -101,13 +104,47 @@
     document.documentElement.appendChild(host);
 
   }
+  /* (PC) 티팟 화면을 확대해 쓰고 있으면 안에 띄운 발췌기도 같이 커져서 3단이 2단으로 무너진다.
+     발췌기는 확대 전 크기(100%)로 펼친 다음 화면에 맞게 줄여서 보여 준다. 모바일은 손대지 않는다. */
+  var ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  function pageZoom() {
+    if (!(window.matchMedia && window.matchMedia('(pointer:fine)').matches)) return 1;
+    var css = 1;
+    try { css = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; } catch (_) {}
+    var z = 1, r = window.outerWidth && window.innerWidth ? window.outerWidth / window.innerWidth : 1;
+    var best = ZOOMS.reduce(function (a, b) { return Math.abs(b - r) < Math.abs(a - r) ? b : a; }, 1);
+    if (Math.abs(best - r) < 0.03) z = best;
+    return z * css;
+  }
+  function fitFrame() {
+    if (!frame) return;
+    var z = pageZoom();
+    if (Math.abs(z - 1) < 0.02) { frame.style.width = frame.style.height = frame.style.transform = ''; return; }
+    frame.style.width = (100 * z) + '%';
+    frame.style.height = (100 * z) + '%';
+    frame.style.transform = 'scale(' + (1 / z) + ')';
+  }
+  function wantLook() {
+    return typeof skinCfg !== 'undefined' && skinCfg && skinCfg.quote && window.matchMedia && window.matchMedia('(pointer:fine)').matches;
+  }
+  function postSend(text) {
+    buildLook().then(function (look) {
+      try { frame.contentWindow.postMessage({ type: 'moko-send', text: narrMark(text, look), look: look }, 'https://mok0999.github.io'); } catch (_) { frame.src = sendUrl(text); }
+    });
+  }
   var prevOverflow = '';
   function open(text) {
+    fitFrame();
     build();
     text = clean(text);
     if (text) {
       lastSent = text;
-      if (!frame.getAttribute('src')) frame.src = sendUrl(text);   /* 아직 안 불러왔으면 글과 함께 불러온다 */
+      if (wantLook()) {   /* (PC) 관리자 창에서 꾸민 모양을 글과 함께 보낸다 */
+        if (!frame.getAttribute('src')) { frame.src = APP; pending = text; }
+        else if (!frameReady) pending = text;
+        else postSend(text);
+      }
+      else if (!frame.getAttribute('src')) frame.src = sendUrl(text);   /* 아직 안 불러왔으면 글과 함께 불러온다 */
       else if (!frameReady) pending = text;                         /* 미리 불러오는 중이면 다 뜬 다음에 넣는다 */
       else frame.src = sendUrl(text);                               /* 이미 떠 있으면 주소 뒤쪽만 바뀌어 이어서 들어간다 */
     } else if (!frame.getAttribute('src')) {
@@ -666,6 +703,45 @@
       close(); done(d);
     });
     document.documentElement.appendChild(host2);
+  }
+
+  /* 발췌기 글꼴 칸에 들어가는 값 (발췌기 글꼴 목록과 같은 문자열이어야 거기서도 불러온다) */
+  var FONT_V = {"pretendard": "'Pretendard',-apple-system,'Malgun Gothic',sans-serif", "notosanskr": "'Noto Sans KR',sans-serif", "nanummyeongjo": "'Nanum Myeongjo',serif", "kopubbatang": "'KoPub Batang',serif", "gowundodum": "'Gowun Dodum',sans-serif", "freesentation": "'Freesentation',sans-serif", "paperlogy": "'Paperlogy',sans-serif", "ongleip": "'OngleipParkDahyeon',sans-serif", "chosunsm": "'ChosunSm',serif", "gulim": "'Gulim','굴림',sans-serif", "mona12": "'Mona12',sans-serif", "system": "-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif"};
+  function fontForApp() {
+    if (skinCfg.font === 'custom') { var c = String(skinCfg.custom || '').trim().replace(/['"\\]/g, ''); return c ? "'" + c + "',sans-serif" : ''; }
+    return FONT_V[skinCfg.font] || '';
+  }
+  var bgDataUrl = '', bgDataFor = '';
+  function bgData() {
+    if (!bgUrl) return Promise.resolve('');
+    if (bgDataFor === bgUrl) return Promise.resolve(bgDataUrl);
+    return bgGet().then(function (b) {
+      if (!b) return '';
+      return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { bgDataUrl = String(fr.result || ''); bgDataFor = bgUrl; res(bgDataUrl); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); });
+    });
+  }
+  /* 관리자 창에서 꾸민 모양을 발췌기로 넘길 꾸러미 */
+  function buildLook() {
+    var C = skinCfg, bm = C.bgMode || 'none';
+    return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
+      return {
+        mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
+        indent: !!C.indent, nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
+        font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
+        bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
+        paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
+        bg: { mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
+        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', hl: m.hl || '', me: !!m.me }; })
+      };
+    });
+  }
+  /* 지문 글자 색이 대사 글자 색과 다르면 지문 문단만 [#색]…[/] 로 감싸서 보낸다 (발췌기의 부분 글자 색 표시) */
+  function narrMark(text, look) {
+    if (!look || !look.narr || look.narr.toUpperCase() === String(look.text).toUpperCase()) return text;
+    return String(text).split(/\n{2,}/).map(function (p) {
+      if (!p.trim() || /^\s*[^｜|\n]{1,24}[｜|]/.test(p)) return p;
+      return '[' + look.narr.toUpperCase() + ']' + p + '[/]';
+    }).join('\n\n');
   }
 
   function applySkin() { applyBg(); applyFont(); quoteCss(); scanQuotes(); }

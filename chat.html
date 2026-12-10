@@ -29923,6 +29923,71 @@ function insertText(text,tries){
 }
 function take(){ var t=readHash(); if(t!==null)insertText(t); }
 window.addEventListener('hashchange',take);
+
+/* 티팟 스크립트(PC)가 관리자 창에서 꾸민 모양을 글과 함께 보내 준다 → 그 모양 그대로 발췌한다.
+   (이 화면은 티팟 안에 띄운 발췌기라 저장 공간이 평소 발췌기와 따로라서, 평소 발췌기 설정은 건드리지 않는다.
+    사용자 지정 팩은 따로 덧씌우는 것이라 그대로 남는다.) */
+var TEAPOT_ORIGIN=/^https:\/\/([a-z0-9-]+\.)*teapotchat\.com$/;
+var HEXC=/^#[0-9a-f]{6}$/i;
+function applyTeapotLook(L){
+  try{
+    if(!L||typeof L!=='object')return;
+    var S=state,c=S.colors,y=S.layout,hx=function(v){return HEXC.test(v||'')?String(v).toUpperCase():null;};
+    var mode=['normal','messenger','log','script'].indexOf(L.mode)>=0?L.mode:'normal';
+    try{ if(typeof setMode==='function')setMode(mode); else S.mode=mode; }catch(_){ S.mode=mode; }
+    S.mode=mode;
+    S.bubbleTheme=['default','corner','card'].indexOf(L.btheme)>=0?L.btheme:'default';
+    S.shape=L.shape==='rounded'?'rounded':L.shape==='square'?'square':'circle';
+    y.tailOn=L.tail!==false;
+    ['radius','bpx','bpy','nameSize'].forEach(function(k){ if(isFinite(+L[k]))y[k]=+L[k]; });
+    y.textIndent=!!L.indent;
+    y.scriptNameBold=L.nameBold!==false;
+    if(L.typoOn){ if(isFinite(+L.fs)){y.fs=+L.fs;y.bubbleFs=null;} if(isFinite(+L.lh))y.lh=+L.lh; if(isFinite(+L.ls))y.letterSpacing=+L.ls; }
+    if(L.font)y.font=String(L.font);
+    y.cjkFontJa=L.fontJa||''; y.cjkFontZh=L.fontZh||'';
+    var b=hx(L.bubble),t=hx(L.text);
+    if(b){c.nBubble=b;c.otBubble=b;}
+    if(t){c.nText=t;c.otText=t;}
+    if(hx(L.myBubble))c.myBubble=hx(L.myBubble);
+    if(hx(L.myText))c.myText=hx(L.myText);
+    if(hx(L.paren))c.paren=hx(L.paren);
+    if(hx(L.dq))c.dquote=hx(L.dq);
+    if(hx(L.cardLine))c.cardLine=hx(L.cardLine);
+    S.parenOn=!!L.parenOn; S.quoteOn=!!L.dqOn;
+    /* 배경 */
+    var bg=L.bg||{};
+    S.transparentBg=false;
+    S.gradient=Object.assign({},S.gradient||{},{on:false});
+    S.backgroundImage=Object.assign({},S.backgroundImage||{},{src:'',overlayOpacity:0});
+    c.bg='#FFFFFF';
+    if(bg.mode==='color'&&hx(bg.color))c.bg=hx(bg.color);
+    else if(bg.mode==='grad'&&hx(bg.g1)&&hx(bg.g2)){ c.gradFrom=hx(bg.g1); c.gradTo=hx(bg.g2); S.gradient=Object.assign({},S.gradient,{on:true,angle:+bg.angle||180,useVia:false}); }
+    else if(bg.mode==='image'&&/^data:image\//.test(bg.src||'')){ c.bgOverlay='#FFFFFF'; S.backgroundImage=Object.assign({},S.backgroundImage,{src:bg.src,overlayOpacity:Math.max(0,Math.min(100,100-(+bg.op||0)))}); }
+    /* 멤버: 같은 이름이 있으면 고치고 없으면 만든다. 페르소나는 '나'로 */
+    (L.members||[]).forEach(function(m){
+      var n=String(m&&m.name||'').trim(); if(!n)return;
+      var cur=S.members.find(function(x){return (x.name||'').trim()===n;});
+      if(!cur){ cur={id:uid(),presetId:null,name:n,image:null,color:'#424448',bubbleColor:null,scriptHighlight:null,autoNamed:true}; S.members.push(cur); }
+      if(m.image)cur.image=m.image;
+      if(hx(m.color))cur.color=hx(m.color);
+      if(hx(m.bubble))cur.bubbleColor=hx(m.bubble);
+      if(hx(m.hl))cur.scriptHighlight=hx(m.hl);
+      if(m.me)S.meId=cur.id;
+    });
+    try{ if(typeof syncControlsFromState==='function')syncControlsFromState(); }catch(_){}
+    try{ renderMembers();renderSenders();renderMeSelect(); }catch(_){}
+    try{ if(typeof updateParenButton==='function')updateParenButton(); if(typeof window.__updateQuoteButton==='function')window.__updateQuoteButton(); }catch(_){}
+    try{ if(typeof applyBackgroundLayers==='function')applyBackgroundLayers(); }catch(_){}
+    try{ if(typeof __ensureCurrentFontLoaded==='function')__ensureCurrentFontLoaded().then(function(){try{renderPreview();}catch(_){}}); }catch(_){}
+    try{ renderPreview(); }catch(_){}
+  }catch(e){ console.warn('teapot look failed',e); }
+}
+window.addEventListener('message',function(e){
+  if(!TEAPOT_ORIGIN.test(e.origin)||!e.data||e.data.type!=='moko-send')return;
+  quiet=true; auto=true;
+  if(e.data.look)applyTeapotLook(e.data.look);
+  insertText(String(e.data.text||''));
+});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',take);else take();
 
 /* 사용자 지정 아래에 받기 버튼 */
