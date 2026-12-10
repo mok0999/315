@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.11
+// @version      1.11.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -912,7 +912,27 @@
     fabRoot.querySelector('button').addEventListener('click', function () { if (paneOpen) hidePane(); else openPane(); });
     document.documentElement.appendChild(fab);
   }
-  function fabState() { if (fabRoot) fabRoot.querySelector('button').classList.toggle('on', paneOpen); }
+  function fabState() {
+    if (fabRoot) fabRoot.querySelector('button').classList.toggle('on', paneOpen);
+    if (hdrBtn) hdrBtn.style.background = paneOpen ? 'rgba(0,0,0,.08)' : 'transparent';
+  }
+  /* (폰) 떠 있는 [관리] 버튼 대신, 티팟 머리말의 톱니바퀴(채팅 설정) 바로 왼쪽에 아이콘 하나 */
+  var hdrBtn = null;
+  function placeHeaderBtn() {
+    var gear = document.querySelector('button[aria-label="채팅 설정"]');
+    if (!gear || !gear.parentNode) return;
+    if (!hdrBtn) {
+      hdrBtn = document.createElement('button');
+      hdrBtn.type = 'button';
+      hdrBtn.setAttribute('aria-label', '관리자 창');
+      hdrBtn.setAttribute('data-moko-hdr', '');
+      hdrBtn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s';
+      hdrBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:block"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+      hdrBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (paneOpen) hidePane(); else openPane(); });
+    }
+    if (hdrBtn.parentNode !== gear.parentNode || hdrBtn.nextSibling !== gear) gear.parentNode.insertBefore(hdrBtn, gear);
+    hdrBtn.style.color = getComputedStyle(gear).color;
+  }
 
   /* 작은 부품들 */
   function chip(id, label) { return '<label class="chip"><span class="sw-c"><input type="color" id="' + id + '"></span><span class="chip-t"><b>' + label + '</b><em id="' + id + 'V"></em></span></label>'; }
@@ -1530,7 +1550,7 @@
       if (!skinCfg.bgMode) { skinCfg.bgMode = bgUrl ? 'image' : HEX.test(skinCfg.bgColor || '') ? 'color' : 'none'; skinSave(); }   /* 1.5 이전 설정 옮기기 */
       applySkin();
     });
-    makeFab();
+    if (MOBILE) placeHeaderBtn(); else makeFab();
     try { if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('관리자 창 (발췌·말풍선·멤버·글꼴·배경·탭)', openPane); } catch (_) {}
     applyTab();
     /* 티팟이 페이지를 옮길 때 탭 이름·아이콘을 다시 써 넣으니, 머리 부분이 바뀌면 다시 맞춘다 */
@@ -1542,10 +1562,11 @@
     var skinTimer = 0;
     new MutationObserver(function (list) {
       /* 내가 그린 줄만 바뀐 거면 무시 */
-      var mine = list.every(function (m) { var t = m.target.nodeType === 1 ? m.target : m.target.parentNode; return t && t.closest && t.closest('.moko-r,[data-moko-bg]'); });
+      var mine = list.every(function (m) { var t = m.target.nodeType === 1 ? m.target : m.target.parentNode; return t && t.closest && t.closest('.moko-r,[data-moko-bg],[data-moko-hdr]'); });
       if (mine || skinTimer) return;
       skinTimer = setTimeout(function () {
         skinTimer = 0;
+        if (MOBILE) placeHeaderBtn();
         applyBg();
         if (skinCfg.quote) queueScan();
       }, 150);
