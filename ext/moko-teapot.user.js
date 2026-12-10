@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.5
+// @version      1.5.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 옆에 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(말풍선·로그·대본, 발췌기 테마 불러오기)으로 보고, 인장·글꼴·배경을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -65,8 +65,41 @@
   /* ---------- 긁은 글 기억 (아이폰은 버튼을 누르는 순간 선택이 풀릴 수 있어서 미리 잡아 둔다) ---------- */
   var lastSel = '';
   function readSel() {
-    try { var s = window.getSelection(); return s ? String(s) : ''; } catch (_) { return ''; }
+    try { var s = window.getSelection(); if (!s) return ''; var m = mokoSelText(s); return m != null ? m : String(s); } catch (_) { return ''; }
   }
+  /* (PC) 채팅을 발췌기 모양으로 보고 있을 때: 긁은 글을 티팟 원래 글 모양(이름｜대사)으로 되돌린다.
+     이름이 따로 떨어져 그려져 있어서, 그대로 가져가면 발췌기가 누가 말했는지 모른다. */
+  function mokoSelText(sel) {
+    if (!sel.rangeCount || sel.isCollapsed) return null;
+    var root = document.querySelector('.chat-viewer-scrollbar-autohide');
+    if (!root || !root.querySelector('.moko-r')) return null;
+    var rng = sel.getRangeAt(0);
+    if (!rng.intersectsNode(root)) return null;
+    var list = Array.prototype.filter.call(root.querySelectorAll('.moko-r'), function (r) { return rng.intersectsNode(r); });
+    if (!list.length) return null;
+    var out = [];
+    list.forEach(function (row) {
+      var body = row.querySelector('.moko-bub,.moko-plain,.moko-sd,.moko-narr');
+      if (!body) return;
+      var r2 = document.createRange();
+      r2.selectNodeContents(body);
+      if (rng.compareBoundaryPoints(Range.START_TO_START, r2) > 0) r2.setStart(rng.startContainer, rng.startOffset);
+      if (rng.compareBoundaryPoints(Range.END_TO_END, r2) < 0) r2.setEnd(rng.endContainer, rng.endOffset);
+      var frag = r2.cloneContents();
+      Array.prototype.forEach.call(frag.querySelectorAll('br'), function (b) { b.replaceWith('\n'); });
+      var t = frag.textContent.replace(/\u00A0/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').trim();
+      if (!t) return;
+      var name = row.getAttribute('data-name');
+      out.push(name ? name + '｜' + t : t);
+    });
+    return out.length ? out.join('\n\n') : null;
+  }
+  document.addEventListener('copy', function (e) {
+    try {
+      var s = window.getSelection(), t = s && mokoSelText(s);
+      if (t && e.clipboardData) { e.clipboardData.setData('text/plain', t); e.preventDefault(); }
+    } catch (_) {}
+  }, true);
   document.addEventListener('selectionchange', function () {
     var t = readSel();
     if (t.trim()) { lastSel = t; preload(); }
@@ -504,6 +537,7 @@
         if (row.__sig !== sig) {
           row.__sig = sig;
           row.className = 'moko-r' + (cont ? ' cont' : '');
+          if (name) row.setAttribute('data-name', name); else row.removeAttribute('data-name');
           row.innerHTML = rowHTML({ name: name, html: paraHTML(p, !!name) }, cont);
         }
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
