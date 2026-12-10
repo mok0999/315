@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.9
+// @version      1.10
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -310,7 +310,7 @@
   function jsave(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch (_) { return false; } }
   var DEF = {
     op: 30, bgColor: '', bgMode: null, g1: '#E0C3FC', g2: '#8EC5FC', gAngle: 160, font: '', custom: '', fontJa: '', fontZh: '',
-    tabTitle: '', favicon: '', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
+    tabTitle: '', favicon: '', narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
@@ -451,25 +451,41 @@
     for (var i = 0; i < all.length; i++) if (!OK_TAGS[all[i].tagName]) return false;
     return true;
   }
-  function lineName(p) {
+  /* 대사 줄 알아보기. { name, skip } — skip 이 true 면 앞의 굵은 이름 칸을 건너뛰고, 숫자면 그만큼 글자를 건너뛴다.
+     1) <b>이름</b>｜"대사"  (티팟이 이름을 굵게 만든 경우)
+     2) 이름｜"대사" · 이름|"대사"  (이름이 그냥 글자인 경우)
+     3) 멤버 탭에 있는 이름 + ：/: 나 띄어쓰기 + 따옴표  (예: 로미오: "…", 로미오 "…") */
+  function knownNames() { return Object.keys(skinCfg.names || {}).concat(Object.keys(avatars)).sort(function (x, y) { return y.length - x.length; }); }
+  function lineInfo(p) {
     var s = p.firstElementChild;
-    if (!s || (s.tagName !== 'STRONG' && s.tagName !== 'B')) return '';
     var f = p.firstChild; while (f && f.nodeType === 3 && !f.nodeValue.trim()) f = f.nextSibling;
-    if (f !== s) return '';
-    var name = (s.textContent || '').trim().replace(/[｜|:：]\s*$/, '');
-    if (!name || name.length > 24) return '';
-    var n = s.nextSibling;
-    if (n && n.nodeType === 3 && SEP.test(n.nodeValue)) return name;
-    var nx = s.nextElementSibling;
-    if (nx && /^\s*["“「『]/.test(nx.textContent || '')) return name;
-    if (/[｜|:：]\s*$/.test(s.textContent || '')) return name;
-    return '';
+    if (s && (s.tagName === 'STRONG' || s.tagName === 'B') && f === s) {
+      var name = (s.textContent || '').trim().replace(/[｜|:：]\s*$/, '');
+      if (name && name.length <= 24) {
+        var n = s.nextSibling, nx = s.nextElementSibling;
+        if ((n && n.nodeType === 3 && SEP.test(n.nodeValue)) || (nx && /^\s*["“「『]/.test(nx.textContent || '')) || /[｜|:：]\s*$/.test(s.textContent || '')) return { name: name, skip: true };
+      }
+    }
+    var raw = p.textContent || '', lead = raw.length - raw.replace(/^\s+/, '').length, t = raw.slice(lead);
+    var m = /^([^｜|\n"“「『]{1,24}?)\s*[｜|]\s*/.exec(t);
+    if (m && m[1].trim() && !/[.!?。…]$/.test(m[1].trim())) return { name: m[1].trim(), skip: lead + m[0].length };
+    var known = knownNames();
+    for (var i = 0; i < known.length; i++) {
+      var k = known[i];
+      if (t.indexOf(k) !== 0) continue;
+      var rest = t.slice(k.length), mm = /^\s*[:：]\s*|^\s+(?=["“「『])|^(?=["“「『])/.exec(rest);
+      if (mm && (/[:：]/.test(mm[0]) || /^\s*["“「『]/.test(rest))) return { name: k, skip: lead + k.length + mm[0].length };
+    }
+    return { name: '', skip: false };
   }
+  function lineName(p) { return lineInfo(p).name; }
   var KANA = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F々〆ヵヶ]/, HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   /* 문단 → html. 괄호·따옴표 구간은 글자 단위로 따라가며 색을 입힌다 (태그를 넘어가도 이어짐) */
   function paraHTML(p, skipName, who) {
     var st = { par: 0, q: false }, out = [], first = true;
+    var skipLeft = typeof skipName === 'number' ? skipName : 0;
+    if (skipLeft) skipName = false;
     var pc = hex(who && mem(who).paren, hex(skinCfg.paren, DEF.paren)), qc = hex(skinCfg.dq, DEF.dq);
     /* 한자는 가나가 같은 문단에 있으면 일본어, 없으면 중국어로 본다 (발췌기와 같은 규칙) */
     var hasKana = KANA.test(p.textContent || ''), wantCjk = !!(skinCfg.fontJa || skinCfg.fontZh);
@@ -515,6 +531,7 @@
         }
         if (c.nodeType === 3) {
           var v = c.nodeValue;
+          if (skipLeft) { var cut = Math.min(skipLeft, v.length); v = v.slice(cut); skipLeft -= cut; if (!v) continue; }
           if (skipName && out.length === 0 && SEP.test(v)) v = v.replace(SEP, '');
           v = v.replace(/\n/g, ' ');
           text(v);
@@ -580,6 +597,7 @@
     var body = mode === 'log' ? '<div class="moko-plain"' + (btx ? ' style="color:' + btx + '"' : '') + '>' + info.html + '</div>' : '<div class="moko-bub" style="' + bst + '">' + info.html + '</div>';
     return '<div class="moko-n' + (cont ? ' cont' : '') + '">' + av + '<div class="moko-body">' + name + body + '</div></div>';
   }
+  function al(v) { return v === 'justify' || v === 'center' || v === 'right' ? v : 'left'; }
   function quoteCss() {
     if (!quoteStyle) { quoteStyle = document.createElement('style'); quoteStyle.id = 'moko-teapot-quote'; (document.head || document.documentElement).appendChild(quoteStyle); }
     if (!skinCfg.quote) { quoteStyle.textContent = ''; return; }
@@ -593,20 +611,21 @@
       + '.moko-r:last-child{margin-bottom:0}'
       + '.moko-r.cont{margin-top:-8px}'
       + '.moko-r b{font-weight:700}'
-      + '.moko-narr{color:' + hex(C.narr, DEF.narr) + ';' + (C.indent ? 'text-indent:1em;' : '') + '}'
+      + '.moko-narr{color:' + hex(C.narr, DEF.narr) + ';text-align:' + al(C.narrAlign) + ';' + (C.indent ? 'text-indent:1em;' : '') + '}'
       + '.moko-n{display:flex;gap:12px;align-items:flex-start}'
       + '.moko-av{flex:0 0 auto;width:40px;height:40px;border-radius:' + avr + ';background:#C7C7CC center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px;line-height:1;letter-spacing:0;overflow:hidden}'
       + '.moko-sp{flex:0 0 40px;width:40px}'
       + '.moko-body{flex:1;min-width:0}'
       + '.moko-name{font-size:' + num(C.nameSize, 13, 9, 24) + 'px;font-weight:' + nw + ';margin-bottom:5px;line-height:1.25}'
-      + '.moko-bub{--bub:' + bub + ';display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;position:relative;z-index:0;text-align:left;background:' + bub + ';color:' + txt + ';padding:' + num(C.bpy, 9, 0, 40) + 'px ' + num(C.bpx, 13, 0, 40) + 'px;border-radius:' + r + 'px}'
+      + '.moko-bub{--bub:' + bub + ';display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;position:relative;z-index:0;text-align:' + al(C.bubAlign) + ';background:' + bub + ';color:' + txt + ';padding:' + num(C.bpy, 9, 0, 40) + 'px ' + num(C.bpx, 13, 0, 40) + 'px;border-radius:' + r + 'px}'
       + '.moko-plain{color:' + txt + '}'
       + '.moko-s{display:grid;grid-template-columns:var(--moko-ncol,96px) minmax(0,1fr);column-gap:14px;align-items:first baseline}'
       + '.moko-sn{font-weight:' + nw + ';white-space:nowrap;min-width:0}.moko-hl{-webkit-box-decoration-break:clone;box-decoration-break:clone}'
       + '.moko-m{position:relative;padding-left:50px}.moko-m.mine{padding-left:0;text-align:right}'
       + '.moko-m .moko-av{position:absolute;left:0;top:0;width:36px;height:36px}'
       + '.moko-m .moko-name{margin:0 3px 4px;text-align:left}.moko-m .moko-bub{max-width:78%}'
-      + '.moko-sd{min-width:0;color:' + txt + '}';
+      + '.moko-sd{min-width:0;color:' + txt + ';text-align:' + al(C.bubAlign) + '}.moko-plain{text-align:' + al(C.bubAlign) + '}';
+    if (C.mode === 'normal' && C.rowAlign !== 'left') css += '.moko-n{justify-content:' + (C.rowAlign === 'right' ? 'flex-end' : 'center') + '}.moko-n .moko-body{flex:0 1 auto}';
     if (C.mode === 'normal' || C.mode === 'messenger') {
       var first = C.mode === 'normal' ? '.moko-n:not(.cont)' : '.moko-m:not(.cont):not(.mine)', mineSel = '.moko-m.mine:not(.cont)';
       if (C.btheme === 'corner') {
@@ -639,7 +658,7 @@
       Array.prototype.forEach.call(md.children, function (p) {
         if (p.classList.contains('moko-r')) return;
         if (p.tagName !== 'P' || !simpleP(p)) { prev = ''; return; }
-        var name = lineName(p), cont = !!name && name === prev;
+        var li = lineInfo(p), name = li.name, cont = !!name && name === prev;
         if (name) names[name] = 1;
         var sig = renderVer + '|' + (cont ? 1 : 0) + '|' + name + '|' + p.innerHTML;
         var row = rows.get(p);
@@ -653,7 +672,7 @@
           row.__sig = sig;
           row.className = 'moko-r' + (cont ? ' cont' : '');
           if (name) row.setAttribute('data-name', dispName(name)); else row.removeAttribute('data-name');
-          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, !!name, name) }, cont);
+          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, name ? li.skip : false, name) }, cont);
         }
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
         prev = name;
@@ -755,7 +774,7 @@
     return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
       return {
         mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
-        indent: !!C.indent, nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
+        indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
         font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
@@ -1030,11 +1049,15 @@
           + lbl('구간 글자 색') + '<div class="pair"><input type="checkbox" class="sw" id="parenOn">' + chip('paren', '( ) 안') + '</div>'
           + '<div class="pair"><input type="checkbox" class="sw" id="dqOn">' + chip('dq', '" " 안') + '</div>')
       + acc('narr', '지문', tog('indent', '지문 들여쓰기', '문단 첫 줄을 한 칸 들여 써요'))
+      + acc('align', '정렬', lbl('지문') + seg('narrAlign', [['justify', '양쪽'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']])
+          + lbl('말풍선 안 글') + seg('bubAlign', [['justify', '양쪽'], ['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']])
+          + '<div id="rowAlignWrap">' + lbl('말풍선 위치') + seg('rowAlign', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + '</div>')
       + acc('size', '모서리 · 여백', range('radius', '모서리 둥글기', 0, 30, 1) + range('bpx', '안쪽 여백 (좌우)', 4, 30, 1) + range('bpy', '안쪽 여백 (위아래)', 2, 24, 1))
       + '</div></div>'
       /* 멤버 */
       + '<div class="sec" data-s="mem">' + lbl('인장 모양') + seg('shape', [['circle', '동그라미'], ['rounded', '둥근 네모'], ['square', '네모']])
-      + lbl('멤버') + '<div class="hint" style="margin:-2px 0 6px">동그라미: 인장 넣기 · 사람: 페르소나(나) · 연필: 별명·색 수정</div><div id="sps"></div>'
+      + lbl('멤버') + '<div class="row" style="margin-bottom:8px"><input type="text" id="newMem" class="grow" maxlength="24" placeholder="이름 직접 추가 (예: 로미오)"><button type="button" class="btn dark" id="addMem">추가</button></div>'
+      + '<div class="hint" style="margin:-2px 0 6px">추가한 이름으로 시작하는 줄(이름｜"…", 이름: "…", 이름 "…")은 말풍선이 돼요.<br>동그라미: 인장 넣기 · 사람: 페르소나(나) · 연필: 별명·색 수정</div><div id="sps"></div>'
       + '<input id="avfile" type="file" accept="image/*" hidden></div>'
       /* 글꼴 */
       + '<div class="sec" data-s="font">'
@@ -1103,7 +1126,7 @@
       setRoomOwn(!same);
     });
     $('sendLook').addEventListener('change', function (e) { set('sendLook', e.target.checked, 'none'); });
-    ['mode', 'btheme', 'shape'].forEach(function (k) {
+    ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign'].forEach(function (k) {
       $(k).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set(k, b.getAttribute('data-v')); });
     });
     ['tail', 'parenOn', 'dqOn', 'indent', 'nameBold'].forEach(function (k) { $(k).addEventListener('change', function (e) { set(k, e.target.checked); }); });
@@ -1126,7 +1149,8 @@
         $('sps').querySelectorAll('.mem').forEach(function (b) { var on = b.getAttribute('data-n') === memOpen; b.classList.toggle('open', on); b.querySelector('[data-act=edit]').classList.toggle('on', on); });
         return;
       }
-      if (act === 'reset') { var keep = { me: mem(n).me }; skinCfg.names[n] = keep; memSet(n, {}); rerender(); syncMembers(true); return; }
+      if (act === 'del') { if (!confirm(n + ' 멤버를 지울까요? (인장·색·별명도 함께 지워져요)')) return; delete skinCfg.names[n]; delete avatars[n]; skinSave(); jsave(AV_KEY, avatars); memOpen = ''; rerender(); syncPane(); return; }
+      if (act === 'reset') { var keep = { me: mem(n).me, added: mem(n).added }; skinCfg.names[n] = keep; memSet(n, {}); rerender(); syncMembers(true); return; }
       if (act === 'hloff') { memSet(n, { hl: '' }); rerender(); syncMembers(true); return; }
     });
     $('sps').addEventListener('input', function (e) {
@@ -1143,6 +1167,13 @@
       }
       rerender();
     });
+    function addMember() {
+      var n = String($('newMem').value || '').replace(/[｜|:：]/g, '').trim().slice(0, 24); if (!n) return;
+      if (!skinCfg.names[n]) memSet(n, { added: true });
+      $('newMem').value = ''; memOpen = n; rerender(); syncPane();
+    }
+    $('addMem').addEventListener('click', addMember);
+    $('newMem').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addMember(); } });
     $('avfile').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !avFor) return;
       var n = avFor; avFor = '';
@@ -1242,7 +1273,7 @@
         + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + mchip('hl', '대본 형광펜') + '</div>'
         + '<div class="row" style="margin-top:10px"><button type="button" class="btn grow" data-act="av">인장 ' + (a ? '바꾸기' : '넣기') + '</button>' + (a ? '<button type="button" class="btn" data-act="avdel">인장 빼기</button>' : '')
         + (m.hl ? '<button type="button" class="btn" data-act="hloff">형광펜 끄기</button>' : '') + '</div>'
-        + '<button type="button" class="btn ghost" data-act="reset" style="width:100%;margin-top:6px">이 멤버 색·별명 기본으로</button>'
+        + '<div class="row" style="margin-top:6px"><button type="button" class="btn ghost grow" data-act="reset">색·별명 기본으로</button><button type="button" class="btn ghost" data-act="del" style="color:#D2453B">멤버 지우기</button></div>'
         + '</div></div></div></div>';
     }).join('');
     host.querySelectorAll('.mem').forEach(function (box) {
@@ -1279,7 +1310,10 @@
     /* 말풍선 */
     $('qon').checked = !!C.quote; $('heroQ').classList.toggle('on', !!C.quote);
     $('qbody').classList.toggle('dis', !C.quote);
-    ['mode', 'btheme', 'shape'].forEach(function (k) { r.querySelectorAll('#' + k + ' button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === C[k]); }); });
+    var AN = { justify: '양쪽', left: '왼쪽', center: '가운데', right: '오른쪽' };
+    $('alignS').textContent = '지문 ' + AN[al(C.narrAlign)] + ' · 말풍선 ' + AN[al(C.bubAlign)];
+    $('rowAlignWrap').style.display = C.mode === 'normal' ? '' : 'none';
+    ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign'].forEach(function (k) { r.querySelectorAll('#' + k + ' button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === C[k]); }); });
     var MN = { normal: '일반', messenger: '메신저', log: '로그', script: '대본' }, BN = { 'default': '기본', corner: '모서리', card: '카드' };
     var bubbly = C.mode === 'normal' || C.mode === 'messenger';
     $('shapeS').textContent = MN[C.mode] + (bubbly ? ' · ' + BN[C.btheme] : '');
