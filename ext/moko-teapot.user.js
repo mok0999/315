@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.10
+// @version      1.10.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. (PC) 오른쪽 아래 [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·탭 이름·파비콘을 바꿀 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -815,7 +815,17 @@
     }
     return Promise.resolve();
   }
+  /* 티팟 탭 제목은 늘 '티팟'이라, 화면 맨 위 머리말의 채팅방 이름(<h1>)을 읽는다 */
+  function chatRoomName() {
+    var hs = document.querySelectorAll('h1');
+    for (var i = 0; i < hs.length; i++) {
+      var t = (hs[i].textContent || '').trim(), b = hs[i].getBoundingClientRect();
+      if (t && b.width > 0 && b.top < 90) return t;
+    }
+    return '';
+  }
   function watchRoom() {
+    if (paneOpen && pane) { var el = pane.__r.getElementById('roomName'); if (el && curRoom) { var nm = chatRoomName(); if (nm && el.textContent !== nm) el.textContent = nm; } }
     var r = roomId();
     if (r === curRoom) return;
     var had = roomOwn();
@@ -1299,7 +1309,7 @@
     r.querySelectorAll('.acc').forEach(function (a) { a.classList.toggle('open', !!accOpen[a.getAttribute('data-acc')]); });
     /* 발췌 */
     var own = roomOwn();
-    $('roomName').textContent = curRoom ? (origTitle() || document.title || curRoom) : '채팅방이 아니에요';
+    $('roomName').textContent = curRoom ? (chatRoomName() || '채팅방 이름 불러오는 중…') : '채팅방이 아니에요';
     $('roomDot').classList.toggle('own', own);
     $('allSame').checked = !own; $('heroAll').classList.toggle('on', !own);
     $('heroAll').classList.toggle('dis', !curRoom);
