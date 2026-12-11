@@ -30024,46 +30024,83 @@ window.addEventListener('message',function(e){
 });
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',take);else take();
 
-/* 사용자 지정 아래에 받기 버튼 */
+/* 사용자 지정 아래에 티팟 스크립트 설치 안내 */
 function buildSection(tries){
   var sk=document.getElementById('skSection');
   if(!sk){ if((tries||0)<100)setTimeout(function(){buildSection((tries||0)+1);},100); return; }
   if(document.getElementById('mokoSendSection'))return;
   var st=document.createElement('style');
-  st.textContent='#mokoSendSection .ms-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}'
+  st.textContent='#mokoSendSection .ms-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}'
     +'#mokoSendSection .ms-row>.btn{flex:1 1 auto;text-align:center;text-decoration:none;color:inherit}'
-    +'#mokoSendSection .ms-desc{font-size:12px;line-height:1.5;color:var(--muted);margin:0 0 4px}'
-    +'#mokoSendSection details{margin-top:6px}#mokoSendSection details>summary{cursor:pointer;font-size:12px;font-weight:700;padding:4px 0}'
-    +'#mokoSendSection ol{margin:4px 0 0;padding-left:18px;font-size:12px;line-height:1.6;color:var(--muted)}';
+    +'#mokoSendSection .ms-desc{font-size:12px;line-height:1.6;color:var(--muted);margin:0 0 4px}'
+    +'#mokoSendSection details{margin-top:6px;border:1px solid var(--line,#E5E5E8);border-radius:12px;background:var(--panel,#fff);overflow:hidden}'
+    +'#mokoSendSection details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:12.5px;font-weight:700}'
+    +'#mokoSendSection details>summary::-webkit-details-marker{display:none}'
+    +'#mokoSendSection details>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);opacity:.5;transition:transform .25s}'
+    +'#mokoSendSection details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}'
+    +'#mokoSendSection .ms-body{padding:0 12px 12px;font-size:12px;line-height:1.7;color:var(--muted)}'
+    +'#mokoSendSection ol{margin:0;padding-left:18px}#mokoSendSection li{margin:0 0 6px}#mokoSendSection li:last-child{margin:0}'
+    +'#mokoSendSection b{color:var(--ink,#2B2C30)}#mokoSendSection code{font-size:11px;word-break:break-all;background:var(--soft,#F3F3F5);padding:1px 4px;border-radius:4px}'
+    +'#mokoSendSection .ms-note{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--soft,#F3F3F5)}';
   document.head.appendChild(st);
+  var URL_=BASE+'moko-teapot.user.js';
   var sec=document.createElement('div');
   sec.className='flat-tool-section';sec.id='mokoSendSection';
-  sec.innerHTML='<div class="flat-tool-title"><strong>발췌기로 보내기 · PC</strong></div>'
+  sec.innerHTML='<div class="flat-tool-title"><strong>티팟 스크립트</strong></div>'
    +'<div class="flat-tool-body">'
-   +'<p class="ms-desc">다른 사이트에서 글을 드래그하면 아이콘이 떠요. 누르면 발췌기가 열리면서 글이 작성창에 들어가요. (컴퓨터 크롬·웨일·엣지)</p>'
-   +'<div class="ms-row">'
-   +'<a class="btn sm" href="'+BASE+'moko-send-extension.zip" download>↓ 확장 프로그램 파일</a>'
-   +'<a class="btn sm" href="'+BASE+'moko-send.user.js" target="_blank" rel="noopener">탬퍼몽키로 설치</a>'
-   +'</div>'
-   +'<details><summary>확장 프로그램 파일 설치 방법</summary><ol>'
-   +'<li>받은 zip 파일 압축 풀기</li>'
-   +'<li>주소창에 <b>chrome://extensions</b> 입력 (웨일은 whale://extensions)</li>'
-   +'<li>오른쪽 위 <b>개발자 모드</b> 켜기</li>'
-   +'<li><b>압축해제된 확장 프로그램을 로드합니다</b> → 압축 푼 폴더 선택</li>'
-   +'</ol></details>'
-   +'<details><summary>탬퍼몽키 설치 방법</summary><ol>'
-   +'<li>탬퍼몽키 확장 프로그램이 없으면 먼저 설치</li>'
-   +'<li>[탬퍼몽키로 설치] 누르고 나오는 화면에서 <b>설치</b></li>'
-   +'</ol></details>'
-   +'<p class="ms-desc" style="margin-top:12px"><b>티팟 전용 · 아이폰</b> — 티팟에서 글을 긁으면 [대화 캡처] 대신 [발췌] 버튼이 떠요. 누르면 티팟 화면 위에 발췌기가 열리고 글이 작성창에 들어가요.</p>'
-   +'<div class="ms-row"><a class="btn sm" href="'+BASE+'moko-teapot.user.js" target="_blank" rel="noopener">티팟 스크립트 설치</a></div>'
-   +'<details><summary>아이폰 설치 방법</summary><ol>'
-   +'<li>App Store에서 무료 앱 <b>Userscripts</b> 설치 후 한 번 열기</li>'
-   +'<li>설정 → 앱 → Safari → 확장 프로그램 → <b>Userscripts</b> 켜기, teapotchat.com <b>허용</b></li>'
-   +'<li>사파리에서 [티팟 스크립트 설치]를 열고, 주소창 옆 퍼즐(확장) 버튼 → Userscripts → <b>설치</b></li>'
-   +'<li>티팟을 새로 고치면 끝! (PC는 탬퍼몽키로도 같은 주소를 설치하면 돼요)</li>'
-   +'</ol></details>'
+   +'<p class="ms-desc">티팟에서 글을 긁으면 [대화 캡처] 대신 [발췌] 버튼이 떠요. 누르면 티팟 화면 위에 발췌기가 열리고 글이 작성창에 들어가요. 관리자 창에서 채팅방을 발췌기처럼 꾸밀 수도 있어요.</p>'
+   +'<div class="ms-row"><a class="btn sm" href="'+URL_+'" target="_blank" rel="noopener">티팟 스크립트 설치 주소 열기</a></div>'
+   +'<details><summary>아이폰</summary><div class="ms-body"><ol>'
+   +'<li>App Store에서 <b>Userscripts</b> 앱 설치 → 아이폰 <b>설정</b> → <b>앱</b> → <b>Userscripts</b>에서 <b>Enable Native Logger</b> 켜기</li>'
+   +'<li>사파리에서 주소창의 메뉴 버튼 → <b>확장 프로그램 관리</b> → <b>Userscripts</b> 켜기<br>(사이트 권한을 물어보면 <b>항상 허용</b>)</li>'
+   +'<li>사파리로 설치 주소(<code>'+URL_+'</code>)에 들어가서 주소창 메뉴 버튼 → <b>Userscripts</b> → <b>Tap to install</b> → <b>Install</b> 누르기</li>'
+   +'<li>티팟으로 가서 새로고침하면 끝!</li>'
+   +'<li>채팅방 오른쪽 위 <b>톱니바퀴 바로 왼쪽 아이콘</b>을 누르면 관리자 창이 열려요. 여기서 꾸밀 수 있어요.</li>'
+   +'</ol></div></details>'
+   +'<details><summary>PC (크롬 · 엣지)</summary><div class="ms-body"><ol>'
+   +'<li>확장 프로그램 스토어에서 <b>탬퍼몽키(Tampermonkey)</b> 설치</li>'
+   +'<li>주소창에 <code>chrome://extensions</code> (엣지는 <code>edge://extensions</code>) 입력 → 탬퍼몽키 <b>세부정보</b> → <b>사용자 스크립트 허용</b> 켜기<br>(이 칸이 안 보이면 오른쪽 위 <b>개발자 모드</b>를 켜 주세요)</li>'
+   +'<li>설치 주소(<code>'+URL_+'</code>)에 들어가면 탬퍼몽키 화면이 떠요 → <b>설치</b> 누르기</li>'
+   +'<li>티팟으로 가서 새로고침하면 끝!</li>'
+   +'<li>스크립트가 켜지면 오른쪽 아래에 <b>[관리]</b> 버튼이 생겨요. 누르고 꾸미시면 돼요.</li>'
+   +'</ol></div></details>'
+   +'<details><summary>사용법</summary><div class="ms-body"><ol>'
+   +'<li>관리자 창은 PC는 오른쪽 아래 <b>[관리]</b>, 아이폰은 오른쪽 위 <b>톱니바퀴 옆 아이콘</b>이에요.</li>'
+   +'<li><b>채팅방마다 테마를 따로</b> 설정할 수 있어요. (관리자 창 → 발췌 탭 → 모든 채팅방 같은 설정 끄기)</li>'
+   +'<li>꾸민 화면 그대로 글을 드래그하고 <b>[발췌]</b>를 누르면, 원래 발췌기가 그 테마 그대로 열려요. 거기서 +a로 더 꾸미시면 돼요!</li>'
+   +'<li>모바일에서 실제로 써 보니 <b>로그</b> 테마가 제일 괜찮았어요. 대본 테마는 화면이 좁아서 비추천이에요.</li>'
+   +'</ol></div></details>'
+   +'<details><summary>말풍선이 안 생길 때 (AI 지침)</summary><div class="ms-body">'
+   +'발췌기는 몰라도, 티팟 꾸미기 기능은 <b>캐릭터 이름｜"대사"</b> 모양으로 나온 줄만 대사로 알아봐요. 그래서 AI가 이 모양으로 쓰도록 지침을 따로 넣어 주셔야 해요.'
+   +'<br>제가 쓰는 지침이에요. (영어 원문이랑 번역을 같이 보고 싶은 분들만)'
+   +'<pre id="msGuidePre" style="margin:8px 0 0;padding:10px;border-radius:8px;background:var(--soft,#F3F3F5);white-space:pre-wrap;font-size:11px;line-height:1.55;color:var(--ink,#2B2C30)">'
+   +'# Dialogue &amp; Output Rules\n'
+   +'- Prefix every line of dialogue with the speaker\'s name, including both PCs and NPCs.\n'
+   +'- Strictly follow this format:\n'
+   +'  **Speaker Name**｜"Dialogue" (Korean translation)\n'
+   +'- NPCs: Speak in their native language or English, always followed by a Korean translation in parentheses.'
+   +'</pre>'
+   +'<div class="ms-row"><button type="button" class="btn sm" id="msGuideCopy">지침 복사</button></div>'
+   +'<div class="ms-note">관리자 창 → 멤버 탭에서 이름을 직접 추가하면 <b>이름: "대사"</b>, <b>이름 "대사"</b> 모양도 대사로 알아봐요.</div>'
+   +'</div></details>'
+   +'<details><summary>업데이트하는 법</summary><div class="ms-body">'
+   +'제가 업데이트했다고 하면 설치 주소에 다시 들어가서 눌러 주시면 돼요!'
+   +'<ol style="margin-top:6px">'
+   +'<li><b>아이폰</b>: 주소창 메뉴 버튼 → Userscripts → <b>Re-install</b></li>'
+   +'<li><b>PC</b>: 탬퍼몽키 화면에서 <b>업데이트</b>(또는 재설치)</li>'
+   +'</ol>'
+   +'<div class="ms-note">지금 버전으로 충분하면 업데이트는 그냥 넘어가도 괜찮아요. 꾸민 설정은 업데이트해도 그대로 남아요.</div>'
+   +'</div></details>'
+   +'<p class="ms-desc" style="margin-top:10px">오류가 있으면 언제든 편하게 말씀해 주세요!</p>'
    +'</div>';
+  setTimeout(function(){
+    var cb=document.getElementById('msGuideCopy'); if(!cb)return;
+    cb.addEventListener('click',function(){
+      var t=document.getElementById('msGuidePre').textContent;
+      var done=function(){ cb.textContent='복사했어요!'; setTimeout(function(){cb.textContent='지침 복사';},1500); };
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,function(){}); 
+    });
+  },0);
   sk.parentNode.insertBefore(sec,sk.nextSibling);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){buildSection();});else buildSection();
