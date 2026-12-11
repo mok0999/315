@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.21
+// @version      1.22
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -623,6 +623,15 @@
     return Math.min(180, max);
   }
   function m0hl(n) { return String(mem(n).hl || ''); }   /* 이름 형광펜: 모든 모드 */
+  function quoteColor(n) { var m = mem(n); return HEX.test(m.qc || '') ? m.qc : (nameColor(n) || '#424448'); }
+  function quoteHTML(n, html, cont, me, msgr, btx) {
+    var nc = n ? (nameColor(n) || hex(skinCfg.text, DEF.text)) : '', show = n && !cont && !skinCfg.hideNames;
+    var dn = n ? '<span class="moko-gi">' + (HEX.test(m0hl(n)) ? '<span class="moko-hl" style="background:' + m0hl(n) + '">' + esc(dispName(n)) + '</span>' : esc(dispName(n))) + '</span>' : '';
+    var tc = btx || (me ? hex(skinCfg.myText, DEF.myText) : '');
+    return '<div class="moko-q' + (me ? ' mine' : '') + (msgr ? ' msgr' : '') + (cont ? ' cont' : '') + '">'
+      + (show ? '<div class="moko-name" style="color:' + nc + '">' + dn + '</div>' : '')
+      + '<div class="moko-qd' + (msgr ? ' moko-qi' : '') + '" style="border-color:' + (n ? quoteColor(n) : '#424448') + ';' + (tc ? 'color:' + tc + ';' : '') + '">' + html + '</div></div>';
+  }
   function rowHTML(info, cont) {
     var mode = skinCfg.mode, n = info.name;
     if (!n) return '<div class="moko-narr' + (mode === 'script' && skinCfg.scNarrIndent ? ' sc-in' : '') + '">' + info.html + '</div>';
@@ -636,6 +645,8 @@
       return '<div class="moko-s' + (cont ? ' cont' : '') + '"><div class="moko-sn" style="color:' + nc + '">' + (cont || skinCfg.hideNames ? '' : hl + (skinCfg.scSep ? '<i class="moko-sep">|</i>' : '')) + '</div><div class="moko-sd"' + (btx ? ' style="color:' + btx + '"' : '') + '>' + info.html + '</div></div>';
     }
     var name = cont || skinCfg.hideNames ? '' : '<div class="moko-name" style="color:' + nc + '">' + dn + '</div>';
+    /* 인용구 테마 (발췌기와 같게): 인장 없이 이름 + 왼쪽 세로선 대사. 메신저의 내 말은 오른쪽 선 */
+    if ((mode === 'normal' || mode === 'messenger') && skinCfg.btheme === 'quote') return quoteHTML(n, info.html, cont, me, mode === 'messenger', btx);
     if (mode === 'messenger') {
       if (me) return '<div class="moko-m mine' + (cont ? ' cont' : '') + '"><div class="moko-bub" style="' + bst + '">' + info.html + '</div></div>';
       return '<div class="moko-m' + (cont ? ' cont' : '') + '">' + (cont ? '' : avatarHTML(n) + name) + '<div class="moko-bub" style="' + bst + '">' + info.html + '</div></div>';
@@ -667,6 +678,8 @@
       + '.moko-plain{color:' + txt + '}'
       + '.moko-s{display:grid;grid-template-columns:' + (C.scGapMode === 'end' ? 'max-content' : 'var(--moko-ncol,96px)') + ' minmax(0,1fr);column-gap:' + num(C.scGap, 14, 0, 80) + 'px;align-items:first baseline}'
       + '.moko-sn{position:relative;font-weight:' + nw + ';white-space:nowrap;min-width:0;text-align:' + (C.scGapMode === 'end' ? 'left' : al(C.scNameAlign)) + '}.moko-hl{-webkit-box-decoration-break:clone;box-decoration-break:clone}'
+      + '.moko-q .moko-name{padding-left:15.5px;text-align:left}.moko-qd{box-sizing:border-box;border-left:3.5px solid;padding:2px 0 2px 12px;color:' + txt + ';text-align:' + al(C.bubAlign) + '}'
+      + '.moko-q.msgr .moko-qd{display:inline-block;vertical-align:top;max-width:78%}.moko-q.mine{text-align:right}.moko-q.mine .moko-name{padding:0 15.5px 0 0;text-align:right}.moko-q.mine .moko-qd{border-left:0;border-right:3.5px solid;padding:2px 12px 2px 0;text-align:' + al(C.bubAlign) + '}'
       + '.moko-m{position:relative;padding-left:' + (AVM + 14) + 'px}.moko-m.mine{padding-left:0;text-align:right}'
       + '.moko-m .moko-av{position:absolute;left:0;top:0;width:' + AVM + 'px;height:' + AVM + 'px}'
       + '.moko-m .moko-name{margin:0 3px 4px;text-align:left}.moko-m .moko-bub{max-width:78%}'
@@ -783,7 +796,7 @@
       var me = rm().me[0], m = me ? mem(me) : {};
       var bub = HEX.test(m.bubble || '') ? m.bubble : hex(skinCfg.myBubble, DEF.myBubble), btx = HEX.test(m.btext || '') ? m.btext : hex(skinCfg.myText, DEF.myText);
       var html = ps.length ? Array.prototype.map.call(ps, function (p) { return paraHTML(p, false, me || null); }).filter(Boolean).join('<br><br>') : esc((md.textContent || '').trim());
-      row.innerHTML = '<div class="moko-m mine"><div class="moko-bub" style="background:' + bub + ';--bub:' + bub + ';color:' + btx + '">' + gs(html) + '</div></div>';
+      row.innerHTML = skinCfg.btheme === 'quote' ? quoteHTML(me || '', gs(html), true, true, true, HEX.test(m.btext || '') ? m.btext : '') : '<div class="moko-m mine"><div class="moko-bub" style="background:' + bub + ';--bub:' + bub + ';color:' + btx + '">' + gs(html) + '</div></div>';
       fitQueue.push(row);
     }
     if (!md.hasAttribute('data-moko-src')) md.setAttribute('data-moko-src', '');
@@ -796,12 +809,12 @@
   function fitRow(row) {
     var k = num(skinCfg.ws, 100, 70, 130) / 100;
     row.querySelectorAll('.moko-gs').forEach(function (g) {
-      var host = g.parentElement, bub = host.classList.contains('moko-bub');
+      var host = g.parentElement, bub = host.classList.contains('moko-bub') || host.classList.contains('moko-qi');
       g.style.cssText = ''; if (bub) host.style.width = '';
       if (k === 1) return;
       if (!bub) { g.style.width = (100 / k) + '%'; g.style.transform = 'scaleX(' + k + ')'; g.style.transformOrigin = 'left top'; return; }
       var cs = getComputedStyle(host), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      var lim = host.parentElement.clientWidth * (host.closest('.moko-m') ? 0.78 : 1);
+      var lim = host.parentElement.clientWidth * (host.closest('.moko-m') || host.classList.contains('moko-qi') ? 0.78 : 1);
       g.style.display = 'inline-block'; g.style.maxWidth = Math.max(40, (lim - pad) / k) + 'px';
       var w = Math.ceil(g.getBoundingClientRect().width);
       g.style.width = w + 'px'; g.style.transform = 'scaleX(' + k + ')'; g.style.transformOrigin = 'left top';
@@ -918,13 +931,13 @@
     var C = skinCfg, bm = C.bgMode || 'none';
     return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
       return {
-        mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
+        mode: C.mode, btheme: C.btheme, shape: C.shape, avSize: num(C.avSize, 40, 24, 80), tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
         stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scSepBold: C.scSepBold !== false, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: true, fs: C.fs, lh: C.lh, ls: C.ls, ws: num(C.ws, 100, 70, 130), width: chatColWidth(),
         font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
         bg: { blur: num(C.bgBlur, 0, 0, 30), ovOn: !!C.ovOn, ovType: C.ovType === 'solid' ? 'solid' : 'grad', ovColor: hex(C.ovColor, '#000000'), ovOp: num(C.ovOp, 60, 0, 100), ovAngle: num(C.ovAngle, 180, 0, 360), mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
-        members: speakers().map(function (n) { var m = mem(n); return { name: n, alias: aliasList(n).join(', '), image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
+        members: speakers().map(function (n) { var m = mem(n); return { name: n, alias: aliasList(n).join(', '), image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', qc: m.qc || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
       };
     });
   }
@@ -1323,7 +1336,7 @@
           /* 모드를 고르면 그 모드의 세부 설정이 아래로 펼쳐진다 */
           + '<div class="mdet" data-m="normal messenger"><div class="acc-in"><div class="mdet-pad">'
           + '<div class="hint" id="msgHint" style="display:none;margin-top:0">멤버 탭에서 <b>사람 아이콘</b>을 누른 멤버가 내(페르소나) 말풍선으로 오른쪽에 떠요. 내 말풍선 색은 [색]에서 바꿔요.</div>'
-          + lbl('말풍선 테마') + seg('btheme', [['default', '기본'], ['corner', '모서리'], ['card', '카드']])
+          + lbl('말풍선 테마') + seg('btheme', [['default', '기본'], ['corner', '모서리'], ['card', '카드'], ['quote', '인용구']])
           + '<div id="tailWrap" style="margin-top:4px">' + tog('tail', '말풍선 꼬리') + '</div>'
           + '</div></div></div>'
           + '<div class="mdet" data-m="log"><div class="acc-in"><div class="mdet-pad"><div class="hint" style="margin-top:0">인장 + 이름 아래에 글이 말풍선 없이 이어져요. 글자 색은 [색]의 대사 글자 색을 따라요.</div></div></div></div>'
@@ -1675,7 +1688,7 @@
         + '<div class="med"><div class="acc-in"><div class="med-pad">'
         + '<div class="lb" style="margin-top:4px">별명 <span style="font-weight:500;color:#9A9CA3">(쉼표로 여러 개)</span></div><input type="text" data-k="aliases" maxlength="200" placeholder="예: 허니번, Honeybun, 허니" value="' + esc(String(m.aliases || '')) + '">'
         + '<div class="hint" style="margin-top:4px">별명｜"대사" 로 나온 줄도 이 멤버로 알아봐요. 이름은 ' + esc(n) + ' 그대로 보여요.</div>'
-        + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + '</div>'
+        + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + mchip('qc', '인용구 선') + '</div>'
         + '<div class="lb">이름 형광펜</div><div class="pair"><input type="checkbox" class="sw" data-k="hlOn"' + (m.hl ? ' checked' : '') + '>' + mchip('hl', '형광펜 색') + '</div>'
         + '<div class="row" style="margin-top:10px"><button type="button" class="btn grow" data-act="av">인장 ' + (a ? '바꾸기' : '넣기') + '</button>' + (a ? '<button type="button" class="btn" data-act="avdel">인장 빼기</button>' : '')
         + '</div>'
@@ -1689,6 +1702,7 @@
         bubble: hex(m.bubble, isMe(n) && C.mode === 'messenger' ? hex(C.myBubble, DEF.myBubble) : baseB),
         btext: hex(m.btext, isMe(n) && C.mode === 'messenger' ? hex(C.myText, DEF.myText) : baseT),
         paren: hex(m.paren, hex(C.paren, DEF.paren)),
+        qc: hex(m.qc, nameColor(n) || '#424448'),
         hl: hex(m.hl, '#FFF3A3')
       };
       Object.keys(vals).forEach(function (k) {
@@ -1730,7 +1744,7 @@
     $('shadowS').textContent = [C.tsOn ? '글자' : '', C.bsOn ? '말풍선' : ''].filter(Boolean).join(' · ');
     ['scGap', 'rowGap'].forEach(function (k) { $(k).value = String(num(C[k], 14, 0, 80)); $(k + 'V').textContent = num(C[k], 14, 0, 80) + 'px'; });
     ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign', 'scGapMode', 'scNameAlign'].forEach(function (k) { r.querySelectorAll('#' + k + ' button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === C[k]); }); });
-    var MN = { normal: '일반', messenger: '메신저', log: '로그', script: '대본' }, BN = { 'default': '기본', corner: '모서리', card: '카드' };
+    var MN = { normal: '일반', messenger: '메신저', log: '로그', script: '대본' }, BN = { 'default': '기본', corner: '모서리', card: '카드', quote: '인용구' };
     var bubbly = C.mode === 'normal' || C.mode === 'messenger';
     $('shapeS').textContent = MN[C.mode] + (bubbly ? ' · ' + BN[C.btheme] : '');
     $('msgHint').style.display = C.mode === 'messenger' ? '' : 'none';

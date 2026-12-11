@@ -1863,7 +1863,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <button class="on" onclick="setShape('circle')">● 원형</button>
 <button onclick="setShape('rounded')">▢ 라운드 사각</button>
 </div>
-</div></div></div><div class="flat-tool-section"><div class="flat-tool-title"><strong>말풍선 모양</strong></div><div class="flat-tool-body"><div class="colorgrid">
+</div><div class="field" style="margin:12px 0 0"><label class="lb">프로필 사진 크기</label><div class="rangewrap"><input id="lyAvSize" max="80" min="24" oninput="setLayout('avSize',this.value)" type="range" value="40"/><span class="val" id="lyAvSizeV">40px</span></div></div></div></div><div class="flat-tool-section"><div class="flat-tool-title"><strong>말풍선 모양</strong></div><div class="flat-tool-body"><div class="colorgrid">
 <div class="field" style="margin-bottom:14px"><label class="lb">이름 크기</label><div class="rangewrap"><input id="lyNameSize" max="24" min="9" oninput="setLayout('nameSize',this.value)" type="range" value="12"/><span class="val" id="lyNameSizeV">12px</span></div></div>
 <div class="field" style="margin-bottom:14px"><label class="lb">안쪽 여백 ↕</label><div class="rangewrap"><input id="lyBpy" max="24" min="2" oninput="setLayout('bpy',this.value)" type="range" value="9"/><span class="val" id="lyBpyV">9px</span></div></div>
 <div class="field" style="margin-bottom:14px"><label class="lb">안쪽 여백 ↔</label><div class="rangewrap"><input id="lyBpx" max="28" min="4" oninput="setLayout('bpx',this.value)" type="range" value="13"/><span class="val" id="lyBpxV">13px</span></div></div>
@@ -3457,9 +3457,9 @@ function syncControlsFromState(){
   shapeSeg.children[1].classList.toggle('on',state.shape==='rounded');
   // width + simple px sliders
   const L=state.layout;
-  [['width','lyWidth'],['gap','lyGap'],['textGap','lyTextGap'],['blockGap','lyBlockGap'],['bpy','lyBpy'],['bpx','lyBpx'],['radius','lyRadius'],['fs','lyFs'],['para','lyPara'],['nameSize','lyNameSize']]
+  [['width','lyWidth'],['gap','lyGap'],['textGap','lyTextGap'],['blockGap','lyBlockGap'],['bpy','lyBpy'],['bpx','lyBpx'],['radius','lyRadius'],['fs','lyFs'],['para','lyPara'],['nameSize','lyNameSize'],['avSize','lyAvSize']]
     .forEach(([k,id])=>{ const el=document.getElementById(id); if(el){
-      const v=(L[k]!=null?L[k]:(k==='blockGap'?(L.textGap!=null?L.textGap:16):0));
+      const v=(L[k]!=null?L[k]:(k==='blockGap'?(L.textGap!=null?L.textGap:16):k==='avSize'?40:0));
       el.value=v;
       document.getElementById(id+'V').textContent=Math.round(v)+'px';} });
   lyLh.value=L.lh; lyLhV.textContent=(+L.lh).toFixed(2);
@@ -4332,7 +4332,17 @@ function ctrlHTML(id){
     <button class="del" title="삭제" onclick="delMsg('${id}')">×</button>
   </div>`;
 }
+/* 프로필 사진 크기: 일반·로그 = avSize, 메신저 = 90% (기본 40/36). 기본값이면 아무것도 덮어쓰지 않음 */
+function applyAvSize(){
+  const a=Math.max(24,Math.min(80,Math.round(+state.layout.avSize||40)));
+  let el=document.getElementById('avSizeStyle');
+  if(!el){el=document.createElement('style');el.id='avSizeStyle';document.head.appendChild(el);}
+  if(a===40){el.textContent='';return;}
+  const m=Math.round(a*0.9),p=m+14;
+  el.textContent=`#chat .n-msg>.av{width:${a}px!important;height:${a}px!important}#chat .n-msg .av-continuation-spacer{flex:0 0 ${a}px!important;width:${a}px!important}#chat .m-msg>.av{width:${m}px!important;height:${m}px!important}#chat .m-msg:not(.mine):not(.no-av){padding-left:${p}px}#chat .m-msg.has-row-quote:not(.mine):not(.no-av){padding-left:${p+17.5}px}#chat .m-msg.mine.own-avatar-column{padding-right:${p}px}`;
+}
 function renderPreview(){
+  try{applyAvSize();}catch(_){}
   syncScriptNameSizeControl();
   commitEditIfAny();
   const chat=document.getElementById('chat');
@@ -29956,8 +29966,9 @@ function applyTeapotLook(L){
     var mode=['normal','messenger','log','script'].indexOf(L.mode)>=0?L.mode:'normal';
     try{ if(typeof setMode==='function')setMode(mode); else S.mode=mode; }catch(_){ S.mode=mode; }
     S.mode=mode;
-    S.bubbleTheme=['default','corner','card'].indexOf(L.btheme)>=0?L.btheme:'default';
+    S.bubbleTheme=['default','corner','card','quote'].indexOf(L.btheme)>=0?L.btheme:'default';
     S.shape=L.shape==='rounded'?'rounded':L.shape==='square'?'square':'circle';
+    if(+L.avSize>=24&&+L.avSize<=80) S.layout.avSize=+L.avSize;
     y.tailOn=L.tail!==false;
     ['radius','bpx','bpy','nameSize'].forEach(function(k){ if(isFinite(+L[k]))y[k]=+L[k]; });
     y.textIndent=!!L.indent;
@@ -30023,6 +30034,7 @@ function applyTeapotLook(L){
       if(hx(m.hl))cur.scriptHighlight=hx(m.hl);
       if(hx(m.text))cur.textColor=hx(m.text);
       if(hx(m.paren))cur.parenColor=hx(m.paren);
+      try{ if(hx(m.qc)&&typeof quoteSessionColors!=='undefined')quoteSessionColors.set(cur.id,hx(m.qc)); }catch(_){}
       if(m.alias){ var al=String(cur.aliases||'').split(',').map(function(x){return x.trim();}).filter(Boolean); String(m.alias).split(/[,，、]/).map(function(x){return x.trim();}).filter(function(x){return x&&x!==n;}).forEach(function(x){ if(al.indexOf(x)<0)al.push(x); }); cur.aliases=al.join(', '); }
       if(m.me)S.meId=cur.id;
     });
