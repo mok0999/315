@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.19.1
+// @version      1.20
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -470,7 +470,7 @@
      1) <b>이름</b>｜"대사"  (티팟이 이름을 굵게 만든 경우)
      2) 이름｜"대사" · 이름|"대사"  (이름이 그냥 글자인 경우)
      3) 멤버 탭에 있는 이름 + ：/: 나 띄어쓰기 + 따옴표  (예: 로미오: "…", 로미오 "…") */
-  function knownNames() { return rm().added.slice().sort(function (x, y) { return y.length - x.length; }); }
+  function knownNames() { var o = rm().added.slice(); Object.keys(skinCfg.names || {}).forEach(function (n) { var al = aliasList(n); if (al.length) o = o.concat([n], al); }); return o.sort(function (x, y) { return y.length - x.length; }); }
   function lineInfo(p) {
     var s = p.firstElementChild;
     var f = p.firstChild; while (f && f.nodeType === 3 && !f.nodeValue.trim()) f = f.nextSibling;
@@ -493,7 +493,7 @@
     }
     return { name: '', skip: false };
   }
-  function lineName(p) { return lineInfo(p).name; }
+  function lineName(p) { return resolveName(lineInfo(p).name); }
   var KANA = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F々〆ヵヶ]/, HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   /* 문단 → html. 괄호·따옴표 구간은 글자 단위로 따라가며 색을 입힌다 (태그를 넘어가도 이어짐) */
@@ -564,7 +564,7 @@
     return out.join('').replace(/^(\s|<br>)+|(\s|<br>)+$/g, '');
   }
   function initial(name) { var c = Array.from(String(name).replace(/[^\p{L}\p{N}]/gu, ''))[0] || String(name)[0] || '?'; return c.toUpperCase(); }
-  /* 멤버별 설정: { nick 별명, color 이름 색, bubble 말풍선 색, btext 말풍선 글자 색, hl 대본 이름 형광펜, me 페르소나 } */
+  /* 멤버별 설정: { aliases 별명(쉼표로 여러 개 — 이 이름들로 나온 대사도 이 멤버), color 이름 색, bubble 말풍선 색, btext 말풍선 글자 색, hl 대본 이름 형광펜, me 페르소나 } */
   function mem(n) { var o = skinCfg.names[n]; return o && typeof o === 'object' ? o : {}; }
   function memSet(n, patch) {
     var o = Object.assign({}, mem(n), patch);
@@ -572,7 +572,23 @@
     if (Object.keys(o).length) skinCfg.names[n] = o; else delete skinCfg.names[n];
     skinSave();
   }
-  function dispName(n) { var k = String(mem(n).nick || '').trim(); return k || n; }
+  function dispName(n) { return n; }
+  /* 별명: '이름｜대사'의 이름이 별명 중 하나면 그 멤버로 본다 (대소문자·앞뒤 띄어쓰기 무시) */
+  function aliasList(n) { return String(mem(n).aliases || '').split(/[,，、]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function resolveName(raw) {
+    if (!raw) return raw;
+    var names = skinCfg.names || {};
+    if (names[raw]) return raw;
+    var key = raw.trim().toLowerCase(), hit = '';
+    Object.keys(names).some(function (n) { if (aliasList(n).some(function (a) { return a.toLowerCase() === key; })) { hit = n; return true; } return false; });
+    return hit || raw;
+  }
+  /* 예전 버전의 '별명'(보이는 이름 바꾸기)은 별명 목록으로 옮긴다 */
+  (function () {
+    var ch = false;
+    Object.keys(globalCfg.names || {}).forEach(function (n) { var o = globalCfg.names[n]; if (o && o.nick) { var al = String(o.aliases || ''); o.aliases = (al ? al + ', ' : '') + o.nick; delete o.nick; ch = true; } });
+    if (ch) jsave(SKIN_KEY, globalCfg);
+  })();
   function nameColor(n) { var c = mem(n).color; return HEX.test(c || '') ? c : ''; }
   /* 채팅방마다: 페르소나(나)와 직접 추가한 이름은 그 방에만. (인장·이름 색·별명 같은 꾸밈은 이름별로 모든 방이 같이 씀) */
   var RMEM_KEY = 'moko.teapotRoomMembers.v1';
@@ -704,7 +720,7 @@
       Array.prototype.forEach.call(md.children, function (p) {
         if (p.classList.contains('moko-r')) return;
         if (p.tagName !== 'P' || !simpleP(p)) { prev = ''; prevKind = ''; return; }
-        var li = lineInfo(p), name = li.name, cont = !!name && name === prev;
+        var li = lineInfo(p), name = resolveName(li.name), cont = !!name && name === prev;
         if (name) names[name] = 1;
         var sig = renderVer + '|' + (cont ? 1 : 0) + '|' + name + '|' + p.innerHTML;
         var row = rows.get(p);
@@ -908,7 +924,7 @@
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
         bg: { blur: num(C.bgBlur, 0, 0, 30), ovOn: !!C.ovOn, ovColor: hex(C.ovColor, '#000000'), ovOp: num(C.ovOp, 60, 0, 100), ovAngle: num(C.ovAngle, 180, 0, 360), mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
-        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
+        members: speakers().map(function (n) { var m = mem(n); return { name: n, alias: aliasList(n).join(', '), image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
       };
     });
   }
@@ -1506,10 +1522,9 @@
         if (k === 'hl') { var ho = box.querySelector('input[data-k="hlOn"]'); if (ho) ho.checked = true; }
         var v = box.querySelector('[data-v="' + k + '"]'); if (v) v.textContent = t.value.toUpperCase();
         if (k === 'color') { box.querySelector('.nm b').style.color = t.value; var av = box.querySelector('.av'); if (av && !avatars[n]) av.style.backgroundColor = t.value; }
-      } else if (k === 'nick') {
-        memSet(n, { nick: t.value.slice(0, 30) });
-        box.querySelector('.nm b').textContent = dispName(n);
-        var o = box.querySelector('.nm small'); if (o) o.textContent = String(mem(n).nick || '').trim() ? n : '';
+      } else if (k === 'aliases') {
+        memSet(n, { aliases: t.value.slice(0, 200) });
+        var o = box.querySelector('.nm small'); if (o) o.textContent = aliasList(n).join(' · ');
       }
       rerender();
     });
@@ -1640,15 +1655,16 @@
     if (!sp.length) { host.innerHTML = '<div class="empty">이 채팅에서 찾은 이름이 아직 없어요.</div>'; return; }
     var baseB = hex(C.bubble, DEF.bubble), baseT = hex(C.text, DEF.text);
     host.innerHTML = sp.map(function (n) {
-      var m = mem(n), a = avatars[n], col = nameColor(n), cv = col || baseT, nick = String(m.nick || '').trim();
+      var m = mem(n), a = avatars[n], col = nameColor(n), cv = col || baseT, nick = aliasList(n).join(' · ');
       var open = memOpen === n;
       return '<div class="mem' + (open ? ' open' : '') + (isMe(n) ? ' me' : '') + '" data-n="' + esc(n) + '">'
         + '<div class="sp"><div class="av" data-act="av" title="인장 넣기" style="border-radius:' + avr + ';' + (a ? 'background-image:url(' + esc(a) + ')' : 'background-color:' + (col || '#C7C7CC')) + '">' + (a ? '' : esc(initial(dispName(n)))) + '</div>'
-        + '<span class="nm"><b style="color:' + cv + '">' + esc(dispName(n)) + '</b><small>' + (nick ? esc(n) : '') + '</small></span>'
+        + '<span class="nm"><b style="color:' + cv + '">' + esc(n) + '</b><small>' + esc(nick) + '</small></span>'
         + '<button type="button" class="ic me-ic' + (isMe(n) ? ' on' : '') + '" data-act="me" title="페르소나(나)로 설정">' + ICON.me + '</button>'
         + '<button type="button" class="ic' + (open ? ' on' : '') + '" data-act="edit" title="수정">' + ICON.edit + '</button></div>'
         + '<div class="med"><div class="acc-in"><div class="med-pad">'
-        + '<div class="lb" style="margin-top:4px">별명</div><input type="text" data-k="nick" maxlength="30" placeholder="비우면 ' + esc(n) + '" value="' + esc(nick) + '">'
+        + '<div class="lb" style="margin-top:4px">별명 <span style="font-weight:500;color:#9A9CA3">(쉼표로 여러 개)</span></div><input type="text" data-k="aliases" maxlength="200" placeholder="예: 허니번, Honeybun, 허니" value="' + esc(String(m.aliases || '')) + '">'
+        + '<div class="hint" style="margin-top:4px">별명｜"대사" 로 나온 줄도 이 멤버로 알아봐요. 이름은 ' + esc(n) + ' 그대로 보여요.</div>'
         + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + '</div>'
         + '<div class="lb">이름 형광펜</div><div class="pair"><input type="checkbox" class="sw" data-k="hlOn"' + (m.hl ? ' checked' : '') + '>' + mchip('hl', '형광펜 색') + '</div>'
         + '<div class="row" style="margin-top:10px"><button type="button" class="btn grow" data-act="av">인장 ' + (a ? '바꾸기' : '넣기') + '</button>' + (a ? '<button type="button" class="btn" data-act="avdel">인장 빼기</button>' : '')
