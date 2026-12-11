@@ -61,6 +61,7 @@
       paras: function (md) { return Array.prototype.map.call(md.children, function (c) { return c.tagName === 'DIV' && c.children.length === 1 && c.firstElementChild.tagName === 'P' && !c.classList.contains('moko-r') ? c.firstElementChild : c; }); },
       isPara: function (p) { return p.tagName === 'P'; },
       paraCss: '.space-y-3.py-4.font-pretendard .space-y-4 p',
+      noMessenger: true,   /* 내 메시지를 가려낼 수 없어서 메신저 모드는 숨김 */
       isUser: function () { return false; },   /* 엘린은 내 메시지와 캐릭터 메시지가 같은 모양이라 구분하지 않는다 */
       strip: function () { return []; },
       roomName: function () { var t = document.title.replace(/^엘린\s*-\s*/, ''); return /^엘린/.test(document.title) && t !== document.title ? t : ''; },
@@ -403,6 +404,7 @@
   function fill(c) {
     Object.keys(DEF).forEach(function (k) { if (c[k] == null && DEF[k] != null) c[k] = (k === 'names' ? {} : DEF[k]); });
     if (c.sendLook == null) c.sendLook = true;
+    if (SITE.noMessenger && c.mode === 'messenger') c.mode = 'normal';
     if (!FONTS.some(function (f) { return f.id === c.font; })) c.font = '';   /* 목록에서 빠진 글꼴은 기본으로 */
     return c;
   }
@@ -1418,7 +1420,7 @@
       + '<div class="sec" data-s="bubble">'
       + '<label class="hero" id="heroQ"><span class="it-l"><b>발췌기 모양으로 보기</b><small>대사는 인장 + 말풍선, 지문은 글로</small></span><input type="checkbox" class="sw" id="qon"></label>'
       + '<div id="qbody">'
-      + acc('shape', '모드 · 모양', lbl('모드') + seg('mode', [['normal', '일반'], ['messenger', '메신저'], ['log', '로그'], ['script', '대본']])
+      + acc('shape', '모드 · 모양', lbl('모드') + seg('mode', [['normal', '일반'], ['messenger', '메신저'], ['log', '로그'], ['script', '대본']].filter(function (x) { return !(SITE.noMessenger && x[0] === 'messenger'); }))
           /* 모드를 고르면 그 모드의 세부 설정이 아래로 펼쳐진다 */
           + '<div class="mdet" data-m="normal messenger"><div class="acc-in"><div class="mdet-pad">'
           + '<div class="hint" id="msgHint" style="display:none;margin-top:0">멤버 탭에서 <b>사람 아이콘</b>을 누른 멤버가 내(페르소나) 말풍선으로 오른쪽에 떠요. 내 말풍선 색은 [색]에서 바꿔요.</div>'
