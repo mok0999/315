@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.15
+// @version      1.16
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -624,6 +624,7 @@
     var tb = Math.max(15, r), td = Math.max(0, r - 15), ti = Math.max(0, r - 22);
     var css = ''
       + '[data-moko-src]{display:none!important}'
+      + '.moko-r.moko-u{align-self:stretch;width:100%;font-weight:500}'
       + '.moko-r{display:block;font-size:' + fs + 'px;line-height:' + lh + ';letter-spacing:' + ls + 'px;word-break:keep-all;overflow-wrap:break-word;text-align:left;margin:0}'
       + '.moko-r b{font-weight:700}'
       + '.moko-narr{color:' + hex(C.narr, DEF.narr) + ';text-align:' + al(C.narrAlign) + ';' + (C.indent ? 'text-indent:1em;' : '') + '}'
@@ -679,6 +680,8 @@
     var root = chatRoot(); if (!root) return;
     var names = {};
     root.querySelectorAll('div[class*="chat-md-image"]').forEach(function (md) {
+      /* 내가 보낸 메시지(티팟이 오른쪽 정렬로 그리는 칸): 메신저 모드에선 통째로 내 말풍선 하나로 */
+      if (isUserMd(md)) { userRow(md); return; }
       var prev = '', prevKind = '';   /* 줄 사이 간격: 같은 사람 이어 말하기 6px · 대사끼리 14px · 지문과 대사 사이는 설정값 */
       var G = num(skinCfg.rowGap, 14, 0, 80);
       Array.prototype.forEach.call(md.children, function (p) {
@@ -717,6 +720,33 @@
       if (w !== nameCol) { nameCol = w; }
       root.style.setProperty('--moko-ncol', nameCol + 'px');
     }
+  }
+  function isUserMd(md) { var a = md.parentElement && md.parentElement.closest('.items-end'); return !!(a && a.closest('.chat-viewer-scrollbar-autohide')); }
+  function meName() { var m = rm().me[0]; return m ? dispName(m) : '나'; }
+  function userRow(md) {
+    var row = rows.get(md);
+    if (skinCfg.mode !== 'messenger') {
+      if (row && row.parentNode) row.parentNode.removeChild(row);
+      rows.delete(md); md.removeAttribute('data-moko-src');
+      return;
+    }
+    var ps = md.querySelectorAll('p');
+    var sig = renderVer + '|u|' + md.innerHTML;
+    if (!row || row.parentNode !== md.parentNode || md.nextSibling !== row) {
+      if (row && row.parentNode) row.parentNode.removeChild(row);
+      row = document.createElement('div'); row.__src = md; rows.set(md, row);
+      md.parentNode.insertBefore(row, md.nextSibling);
+    }
+    if (row.__sig !== sig) {
+      row.__sig = sig;
+      row.className = 'moko-r moko-u';
+      row.setAttribute('data-name', meName());
+      var me = rm().me[0], m = me ? mem(me) : {};
+      var bub = HEX.test(m.bubble || '') ? m.bubble : hex(skinCfg.myBubble, DEF.myBubble), btx = HEX.test(m.btext || '') ? m.btext : hex(skinCfg.myText, DEF.myText);
+      var html = ps.length ? Array.prototype.map.call(ps, function (p) { return paraHTML(p, false, me || null); }).filter(Boolean).join('<br><br>') : esc((md.textContent || '').trim());
+      row.innerHTML = '<div class="moko-m mine"><div class="moko-bub" style="background:' + bub + ';--bub:' + bub + ';color:' + btx + '">' + html + '</div></div>';
+    }
+    if (!md.hasAttribute('data-moko-src')) md.setAttribute('data-moko-src', '');
   }
   function rerender() { renderVer++; quoteCss(); scanQuotes(); }
   function queueScan() { if (!quoteTimer) quoteTimer = setTimeout(scanQuotes, 120); }
@@ -822,7 +852,7 @@
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
         bg: { mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
-        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: isMe(n) }; })
+        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: n, image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
       };
     });
   }
