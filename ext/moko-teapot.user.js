@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.17
+// @version      1.17.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -615,7 +615,7 @@
     var bst = (bub ? 'background:' + bub + ';--bub:' + bub + ';' : '') + (btx ? 'color:' + btx + ';' : '');
     if (mode === 'script') {
       var hl = HEX.test(m.hl || '') ? '<span class="moko-hl" style="background:' + m.hl + '">' + dn + '</span>' : dn;
-      return '<div class="moko-s' + (cont ? ' cont' : '') + '"><div class="moko-sn" style="color:' + nc + '">' + (cont || skinCfg.hideNames ? '' : hl) + (skinCfg.scSep ? '<i class="moko-sep">|</i>' : '') + '</div><div class="moko-sd"' + (btx ? ' style="color:' + btx + '"' : '') + '>' + info.html + '</div></div>';
+      return '<div class="moko-s' + (cont ? ' cont' : '') + '"><div class="moko-sn" style="color:' + nc + '">' + (cont || skinCfg.hideNames ? '' : hl + (skinCfg.scSep ? '<i class="moko-sep">|</i>' : '')) + '</div><div class="moko-sd"' + (btx ? ' style="color:' + btx + '"' : '') + '>' + info.html + '</div></div>';
     }
     var name = cont || skinCfg.hideNames ? '' : '<div class="moko-name" style="color:' + nc + '">' + dn + '</div>';
     if (mode === 'messenger') {
@@ -663,7 +663,7 @@
       var bx = num(C.bsX, 0, -12, 12) + 'px ' + num(C.bsY, 3, -12, 12) + 'px ', bb = num(C.bsBlur, 4, 0, 20), bc = rgba(C.bsColor, C.bsOp);
       css += '.moko-r .moko-bub{filter:drop-shadow(' + bx + (bb * 1.2) + 'px ' + bc + ')}.moko-r .moko-av{box-shadow:' + bx + (bb * 1.4) + 'px ' + bc + '}';
     }
-    css += '.moko-sep{position:absolute;top:0;right:' + (-num(C.scGap, 14, 0, 80) / 2) + 'px;transform:translateX(50%);font-style:normal;font-weight:400;opacity:.45}';
+    css += '.moko-sep{position:absolute;top:0;right:' + (-num(C.scGap, 14, 0, 80) / 2) + 'px;transform:translateX(50%);font-style:normal;font-weight:inherit}';   /* 발췌기와 같게: 이름과 같은 굵기·색 */
     if (C.scGapMode !== 'end') css += '.moko-narr.sc-in{padding-left:calc(var(--moko-ncol,96px) + ' + num(C.scGap, 14, 0, 80) + 'px)}';
     if (C.mode === 'normal' && C.rowAlign !== 'left') css += '.moko-n{justify-content:' + (C.rowAlign === 'right' ? 'flex-end' : 'center') + '}.moko-n .moko-body{flex:0 1 auto}';
     if (C.mode === 'normal' || C.mode === 'messenger') {
@@ -856,13 +856,19 @@
       return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { bgDataUrl = String(fr.result || ''); bgDataFor = bgUrl; res(bgDataUrl); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); });
     });
   }
+  /* 티팟 채팅 글 칸 너비 (발췌기도 같은 폭으로 그려서 줄바꿈이 같게) */
+  function chatColWidth() {
+    var md = document.querySelector('.chat-viewer-scrollbar-autohide div[class*="chat-md-image"]');
+    var w = md ? Math.round(md.getBoundingClientRect().width) : 0;
+    return w >= 200 ? w : 0;
+  }
   /* 관리자 창에서 꾸민 모양을 발췌기로 넘길 꾸러미 */
   function buildLook() {
     var C = skinCfg, bm = C.bgMode || 'none';
     return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
       return {
         mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
-        stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
+        stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: true, fs: C.fs, lh: C.lh, ls: C.ls, width: chatColWidth(),
         font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
