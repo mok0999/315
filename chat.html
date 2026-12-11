@@ -1865,6 +1865,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div>
 </div></div></div><div class="flat-tool-section"><div class="flat-tool-title"><strong>말풍선 모양</strong></div><div class="flat-tool-body"><div class="colorgrid">
 <div class="field" style="margin-bottom:14px"><label class="lb">이름 크기</label><div class="rangewrap"><input id="lyNameSize" max="24" min="9" oninput="setLayout('nameSize',this.value)" type="range" value="12"/><span class="val" id="lyNameSizeV">12px</span></div></div>
+<div class="toggle compact" style="margin-bottom:14px"><div class="t-lb">이름 굵게</div><label class="sw"><input id="nameBoldOn" type="checkbox" checked onchange="state.layout.nameBold=this.checked;renderPreview();"><span class="track"></span></label></div>
 <div class="field" style="margin-bottom:14px"><label class="lb">안쪽 여백 ↕</label><div class="rangewrap"><input id="lyBpy" max="24" min="2" oninput="setLayout('bpy',this.value)" type="range" value="9"/><span class="val" id="lyBpyV">9px</span></div></div>
 <div class="field" style="margin-bottom:14px"><label class="lb">안쪽 여백 ↔</label><div class="rangewrap"><input id="lyBpx" max="28" min="4" oninput="setLayout('bpx',this.value)" type="range" value="13"/><span class="val" id="lyBpxV">13px</span></div></div>
 <div class="field" style="margin-bottom:14px"><label class="lb">모서리 둥글기</label><div class="rangewrap"><input id="lyRadius" max="28" min="0" oninput="setLayout('radius',this.value)" type="range" value="14"/><span class="val" id="lyRadiusV">14px</span></div></div>
@@ -29933,6 +29934,16 @@ window.addEventListener('hashchange',take);
 /* 티팟 스크립트(PC)가 관리자 창에서 꾸민 모양을 글과 함께 보내 준다 → 그 모양 그대로 발췌한다.
    (이 화면은 티팟 안에 띄운 발췌기라 저장 공간이 평소 발췌기와 따로라서, 평소 발췌기 설정은 건드리지 않는다.
     사용자 지정 팩은 따로 덧씌우는 것이라 그대로 남는다.) */
+/* 이름 굵게 (일반·메신저·로그 이름. 대본은 대본 이름 스타일의 '이름 굵게'를 따른다) */
+(function(){
+  var st=document.createElement('style');
+  st.textContent='#chat.name-light .n-name,#chat.name-light .m-name{font-weight:400!important}';
+  document.head.appendChild(st);
+  function apply(){ try{ var ch=document.getElementById('chat'); if(ch) ch.classList.toggle('name-light',state.layout.nameBold===false); var cb=document.getElementById('nameBoldOn'); if(cb) cb.checked=state.layout.nameBold!==false; }catch(_){} }
+  var rp=window.renderPreview; window.renderPreview=function(){ var r=rp.apply(this,arguments); apply(); return r; };
+  if(typeof syncControlsFromState==='function'){ var sc=syncControlsFromState; window.syncControlsFromState=function(){ var r=sc.apply(this,arguments); apply(); return r; }; }
+  apply();
+})();
 var TEAPOT_ORIGIN=/^https:\/\/([a-z0-9-]+\.)*teapotchat\.com$/;
 var HEXC=/^#[0-9a-f]{6}$/i;
 function applyTeapotLook(L){
@@ -29953,7 +29964,10 @@ function applyTeapotLook(L){
     if(L.scNameAlign)y.scriptNameAlign=['left','center','right'].indexOf(L.scNameAlign)>=0?L.scNameAlign:'left';
     try{ if(L.bubAlign)setBubbleTextAlign(L.bubAlign); if(L.rowAlign)setBubbleAlign(L.rowAlign); }catch(_){ if(L.bubAlign)y.bubbleTextAlign=L.bubAlign; if(L.rowAlign)y.bubbleAlign=L.rowAlign; }
     if(['justify','left','center','right'].indexOf(L.narrAlign)>=0){ S.draftAlign=L.narrAlign; try{ if(typeof syncAlignSeg==='function')syncAlignSeg(); }catch(_){} }
-    y.scriptNameBold=L.nameBold!==false;
+    y.scriptNameBold=L.nameBold!==false; y.nameBold=L.nameBold!==false;
+    /* 티팟 화면과 같은 폭·글자 크기로: 티팟 채팅 칸 너비 + 좌우 여백, 글자 폭 늘림 없이 */
+    if(+L.width>=200){ var mg=y.margin||{}; y.width=Math.max(300,Math.min(1000,Math.round(+L.width)+(+mg.l||0)+(+mg.r||0))); }
+    y.widthScale=isFinite(+L.ws)&&+L.ws>=70&&+L.ws<=130?+L.ws:100;
     if(L.typoOn){ if(isFinite(+L.fs)){y.fs=+L.fs;y.bubbleFs=null;} if(isFinite(+L.lh))y.lh=+L.lh; if(isFinite(+L.ls))y.letterSpacing=+L.ls; }
     if(L.font)y.font=String(L.font);
     y.cjkFontJa=L.fontJa||''; y.cjkFontZh=L.fontZh||'';

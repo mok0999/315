@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.17
+// @version      1.18
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -310,7 +310,7 @@
   function jsave(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch (_) { return false; } }
   var DEF = {
     op: 30, bgColor: '', bgMode: null, g1: '#E0C3FC', g2: '#8EC5FC', gAngle: 160, font: '', custom: '', fontJa: '', fontZh: '',
-    tabTitle: '', favicon: '', bgBlur: 0, ovOn: false, ovColor: '#000000', ovOp: 60, ovAngle: 180, hideNames: false, scSep: false, scNarrIndent: false, tsOn: false, tsColor: '#000000', tsBlur: 4, tsX: 0, tsY: 1, tsOp: 100, tsBubOff: false, bsOn: false, bsColor: '#000000', bsBlur: 4, bsX: 0, bsY: 3, bsOp: 100, cmpPhText: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
+    tabTitle: '', favicon: '', ws: 100, bgBlur: 0, ovOn: false, ovColor: '#000000', ovOp: 60, ovAngle: 180, hideNames: false, scSep: false, scNarrIndent: false, tsOn: false, tsColor: '#000000', tsBlur: 4, tsX: 0, tsY: 1, tsOp: 100, tsBubOff: false, bsOn: false, bsColor: '#000000', bsBlur: 4, bsX: 0, bsY: 3, bsOp: 100, cmpPhText: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
@@ -601,7 +601,8 @@
       var ctx = measureNames.c || (measureNames.c = document.createElement('canvas').getContext('2d'));
       var fam = getComputedStyle(document.querySelector('.chat-viewer-scrollbar-autohide p') || document.body).fontFamily;
       ctx.font = '700 ' + num(skinCfg.fs, 16, 10, 30) + 'px ' + fam;
-      names.forEach(function (n) { max = Math.max(max, Math.ceil(ctx.measureText(dispName(n)).width) + 2); });
+      var kk = num(skinCfg.ws, 100, 70, 130) / 100;
+      names.forEach(function (n) { max = Math.max(max, Math.ceil(ctx.measureText(dispName(n)).width * kk) + 2); });
     } catch (_) {}
     return Math.min(180, max);
   }
@@ -609,13 +610,13 @@
     var mode = skinCfg.mode, n = info.name;
     if (!n) return '<div class="moko-narr' + (mode === 'script' && skinCfg.scNarrIndent ? ' sc-in' : '') + '">' + info.html + '</div>';
     var m = mem(n), me = mode === 'messenger' && isMe(n);
-    var nc = nameColor(n) || hex(skinCfg.text, DEF.text), dn = esc(dispName(n));
+    var nc = nameColor(n) || hex(skinCfg.text, DEF.text), dn = '<span class="moko-gi">' + esc(dispName(n)) + '</span>';
     var bub = HEX.test(m.bubble || '') ? m.bubble : me ? hex(skinCfg.myBubble, DEF.myBubble) : '';
     var btx = HEX.test(m.btext || '') ? m.btext : me ? hex(skinCfg.myText, DEF.myText) : '';
     var bst = (bub ? 'background:' + bub + ';--bub:' + bub + ';' : '') + (btx ? 'color:' + btx + ';' : '');
     if (mode === 'script') {
       var hl = HEX.test(m.hl || '') ? '<span class="moko-hl" style="background:' + m.hl + '">' + dn + '</span>' : dn;
-      return '<div class="moko-s' + (cont ? ' cont' : '') + '"><div class="moko-sn" style="color:' + nc + '">' + (cont || skinCfg.hideNames ? '' : hl) + (skinCfg.scSep ? '<i class="moko-sep">|</i>' : '') + '</div><div class="moko-sd"' + (btx ? ' style="color:' + btx + '"' : '') + '>' + info.html + '</div></div>';
+      return '<div class="moko-s' + (cont ? ' cont' : '') + '"><div class="moko-sn" style="color:' + nc + '">' + (cont || skinCfg.hideNames ? '' : hl + (skinCfg.scSep ? '<i class="moko-sep">|</i>' : '')) + '</div><div class="moko-sd"' + (btx ? ' style="color:' + btx + '"' : '') + '>' + info.html + '</div></div>';
     }
     var name = cont || skinCfg.hideNames ? '' : '<div class="moko-name" style="color:' + nc + '">' + dn + '</div>';
     if (mode === 'messenger') {
@@ -636,7 +637,7 @@
     var tb = Math.max(15, r), td = Math.max(0, r - 15), ti = Math.max(0, r - 22);
     var css = ''
       + '[data-moko-src]{display:none!important}'
-      + '.moko-r.moko-u{align-self:stretch;width:100%;font-weight:500}'
+      + '.moko-r.moko-u{align-self:stretch;width:100%;font-weight:500}.moko-gs{display:block;max-width:none}.moko-gi{display:inline-block}'
       + '.moko-r{display:block;font-size:' + fs + 'px;line-height:' + lh + ';letter-spacing:' + ls + 'px;word-break:keep-all;overflow-wrap:break-word;text-align:left;margin:0}'
       + '.moko-r b{font-weight:700}'
       + '.moko-narr{color:' + hex(C.narr, DEF.narr) + ';text-align:' + al(C.narrAlign) + ';' + (C.indent ? 'text-indent:1em;' : '') + '}'
@@ -663,7 +664,7 @@
       var bx = num(C.bsX, 0, -12, 12) + 'px ' + num(C.bsY, 3, -12, 12) + 'px ', bb = num(C.bsBlur, 4, 0, 20), bc = rgba(C.bsColor, C.bsOp);
       css += '.moko-r .moko-bub{filter:drop-shadow(' + bx + (bb * 1.2) + 'px ' + bc + ')}.moko-r .moko-av{box-shadow:' + bx + (bb * 1.4) + 'px ' + bc + '}';
     }
-    css += '.moko-sep{position:absolute;top:0;right:' + (-num(C.scGap, 14, 0, 80) / 2) + 'px;transform:translateX(50%);font-style:normal;font-weight:400;opacity:.45}';
+    css += '.moko-sep{position:absolute;top:0;right:' + (-num(C.scGap, 14, 0, 80) / 2) + 'px;transform:translateX(50%);font-style:normal;font-weight:inherit}';   /* 발췌기와 같게: 이름과 같은 굵기·색 */
     if (C.scGapMode !== 'end') css += '.moko-narr.sc-in{padding-left:calc(var(--moko-ncol,96px) + ' + num(C.scGap, 14, 0, 80) + 'px)}';
     if (C.mode === 'normal' && C.rowAlign !== 'left') css += '.moko-n{justify-content:' + (C.rowAlign === 'right' ? 'flex-end' : 'center') + '}.moko-n .moko-body{flex:0 1 auto}';
     if (C.mode === 'normal' || C.mode === 'messenger') {
@@ -716,7 +717,8 @@
           row.__sig = sig;
           row.className = 'moko-r' + (cont ? ' cont' : '');
           if (name) row.setAttribute('data-name', dispName(name)); else row.removeAttribute('data-name');
-          row.innerHTML = rowHTML({ name: name, html: paraHTML(p, name ? li.skip : false, name) }, cont);
+          row.innerHTML = rowHTML({ name: name, html: gs(paraHTML(p, name ? li.skip : false, name)) }, cont);
+          fitQueue.push(row);
         }
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
         var kind = name ? 'line' : 'narr';
@@ -725,6 +727,7 @@
         prev = name; prevKind = kind;
       });
     });
+    if (fitQueue.length) { var q = fitQueue; fitQueue = []; q.forEach(function (r) { if (r.isConnected) fitRow(r); }); }
     /* 원래 문단이 사라진 줄은 치운다 */
     root.querySelectorAll('.moko-r').forEach(function (r) {
       var s = r.__src;
@@ -759,10 +762,37 @@
       var me = rm().me[0], m = me ? mem(me) : {};
       var bub = HEX.test(m.bubble || '') ? m.bubble : hex(skinCfg.myBubble, DEF.myBubble), btx = HEX.test(m.btext || '') ? m.btext : hex(skinCfg.myText, DEF.myText);
       var html = ps.length ? Array.prototype.map.call(ps, function (p) { return paraHTML(p, false, me || null); }).filter(Boolean).join('<br><br>') : esc((md.textContent || '').trim());
-      row.innerHTML = '<div class="moko-m mine"><div class="moko-bub" style="background:' + bub + ';--bub:' + bub + ';color:' + btx + '">' + html + '</div></div>';
+      row.innerHTML = '<div class="moko-m mine"><div class="moko-bub" style="background:' + bub + ';--bub:' + bub + ';color:' + btx + '">' + gs(html) + '</div></div>';
+      fitQueue.push(row);
     }
     if (!md.hasAttribute('data-moko-src')) md.setAttribute('data-moko-src', '');
   }
+  /* --- 장평 (글자 가로 폭) ---
+     발췌기와 같은 방식: 글자 층을 가로로만 늘이고 줄이되, 줄바꿈은 줄어든(늘어난) 폭 기준으로 다시 맞춘다.
+     지문·로그·대본 글은 칸을 꽉 채우게, 말풍선은 글 길이에 맞게 말풍선 폭까지 다시 잰다. */
+  var fitQueue = [];
+  function gs(h) { return '<div class="moko-gs">' + h + '</div>'; }
+  function fitRow(row) {
+    var k = num(skinCfg.ws, 100, 70, 130) / 100;
+    row.querySelectorAll('.moko-gs').forEach(function (g) {
+      var host = g.parentElement, bub = host.classList.contains('moko-bub');
+      g.style.cssText = ''; if (bub) host.style.width = '';
+      if (k === 1) return;
+      if (!bub) { g.style.width = (100 / k) + '%'; g.style.transform = 'scaleX(' + k + ')'; g.style.transformOrigin = 'left top'; return; }
+      var cs = getComputedStyle(host), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      var lim = host.parentElement.clientWidth * (host.closest('.moko-m') ? 0.78 : 1);
+      g.style.display = 'inline-block'; g.style.maxWidth = Math.max(40, (lim - pad) / k) + 'px';
+      var w = Math.ceil(g.getBoundingClientRect().width);
+      g.style.width = w + 'px'; g.style.transform = 'scaleX(' + k + ')'; g.style.transformOrigin = 'left top';
+      host.style.width = Math.ceil(w * k + pad) + 'px';
+    });
+    row.querySelectorAll('.moko-gi').forEach(function (n) {
+      n.style.transform = k === 1 ? '' : 'scaleX(' + k + ')';
+      var a = getComputedStyle(n.parentElement).textAlign;
+      n.style.transformOrigin = a === 'right' ? 'right top' : a === 'center' ? 'center top' : 'left top';
+    });
+  }
+  function fitAll() { document.querySelectorAll('.moko-r').forEach(fitRow); }
   function rerender() { renderVer++; quoteCss(); scanQuotes(); }
   function queueScan() { if (!quoteTimer) quoteTimer = setTimeout(scanQuotes, 120); }
   function speakers() {
@@ -856,13 +886,19 @@
       return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { bgDataUrl = String(fr.result || ''); bgDataFor = bgUrl; res(bgDataUrl); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); });
     });
   }
+  /* 티팟 채팅 글 칸 너비 (발췌기도 같은 폭으로 그려서 줄바꿈이 같게) */
+  function chatColWidth() {
+    var md = document.querySelector('.chat-viewer-scrollbar-autohide div[class*="chat-md-image"]');
+    var w = md ? Math.round(md.getBoundingClientRect().width) : 0;
+    return w >= 200 ? w : 0;
+  }
   /* 관리자 창에서 꾸민 모양을 발췌기로 넘길 꾸러미 */
   function buildLook() {
     var C = skinCfg, bm = C.bgMode || 'none';
     return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
       return {
         mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
-        stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: !!C.typoOn, fs: C.fs, lh: C.lh, ls: C.ls,
+        stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: true, fs: C.fs, lh: C.lh, ls: C.ls, ws: num(C.ws, 100, 70, 130), width: chatColWidth(),
         font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
@@ -1307,7 +1343,7 @@
           + '<input id="custom" type="text" placeholder="예) 나눔스퀘어, KoPub돋움체" style="margin-top:6px;display:none">'
           + lbl('일본어 글씨체') + '<select id="fontJa">' + fontOpts(FONTS_JA) + '</select>'
           + lbl('중국어 글씨체') + '<select id="fontZh">' + fontOpts(FONTS_ZH) + '</select>')
-      + acc('typo', '크기 · 간격', range('fs', '글자 크기', 12, 24, 0.5) + range('lh', '줄 간격', 1.2, 2.4, 0.05) + range('ls', '자간', -2, 3, 0.1) + range('nameSize', '이름 크기', 10, 20, 0.5) + range('rowGap', '지문과 말풍선 사이', 0, 60, 1)
+      + acc('typo', '크기 · 간격', range('fs', '글자 크기', 12, 24, 0.5) + range('lh', '줄 간격', 1.2, 2.4, 0.05) + range('ls', '자간', -2, 3, 0.1) + range('ws', '장평', 70, 130, 1) + range('nameSize', '이름 크기', 10, 20, 0.5) + range('rowGap', '지문과 말풍선 사이', 0, 60, 1)
           + '<button type="button" class="btn" id="typoReset" style="width:100%;margin-top:14px">티팟 기본으로</button>')
       + '</div>'
       /* 배경 */
@@ -1495,6 +1531,7 @@
     $('fontJa').addEventListener('change', function (e) { set('fontJa', e.target.value, 'font'); });
     $('fontZh').addEventListener('change', function (e) { set('fontZh', e.target.value, 'font'); });
     $('custom').addEventListener('input', function (e) { skinCfg.custom = e.target.value; skinSave(); applyFont(); });
+    $('ws').addEventListener('input', function (e) { skinCfg.ws = Number(e.target.value); skinSave(); $('wsV').textContent = skinCfg.ws + '%'; quoteCss(); scanQuotes(); fitAll(); });
     [['fs', 'px'], ['lh', ''], ['ls', 'px'], ['nameSize', 'px']].forEach(function (x) {
       var k = x[0];
       $(k).addEventListener('input', function (e) {
@@ -1502,7 +1539,7 @@
         $(k + 'V').textContent = skinCfg[k] + x[1]; applyFont(); quoteCss();
       });
     });
-    $('typoReset').addEventListener('click', function () { skinCfg.typoOn = false; skinCfg.fs = DEF.fs; skinCfg.lh = DEF.lh; skinCfg.ls = DEF.ls; skinCfg.nameSize = DEF.nameSize; skinSave(); applyFont(); rerender(); syncPane(); });
+    $('typoReset').addEventListener('click', function () { skinCfg.typoOn = false; skinCfg.ws = 100; skinCfg.fs = DEF.fs; skinCfg.lh = DEF.lh; skinCfg.ls = DEF.ls; skinCfg.nameSize = DEF.nameSize; skinSave(); applyFont(); rerender(); syncPane(); });
     /* 배경 */
     $('bgTiles').addEventListener('click', function (e) {
       var b = e.target.closest('.tile'); if (!b) return;
@@ -1691,6 +1728,7 @@
     $('fontfS').textContent = C.font === 'custom' ? (C.custom || '직접 입력') : (fo ? fo.name : '');
     $('custom').style.display = C.font === 'custom' ? 'block' : 'none';
     if (r.activeElement !== $('custom')) $('custom').value = C.custom || '';
+    $('ws').value = String(num(C.ws, 100, 70, 130)); $('wsV').textContent = num(C.ws, 100, 70, 130) + '%';
     [['fs', 'px'], ['lh', ''], ['ls', 'px'], ['nameSize', 'px']].forEach(function (x) { $(x[0]).value = String(C[x[0]]); $(x[0] + 'V').textContent = C[x[0]] + x[1]; });
     $('typoS').textContent = C.typoOn ? C.fs + 'px · ' + C.lh : '티팟 기본';
     /* 배경 */
