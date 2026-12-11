@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         케이브덕·크랙·엘린 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.1
+// @version      1.2
 // @description  (PC) 케이브덕·크랙·엘린에서 글을 긁으면 [발췌] 버튼이 떠요. 머리말 아이콘으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·입력창을 꾸밀 수 있어요. 티팟 확프와는 따로 움직여요.
 // @match        https://caveduck.io/*
 // @match        https://*.caveduck.io/*
@@ -26,13 +26,14 @@
     caveduck: {
       label: '케이브덕',
       room: function () { var m = /\/talk\/([^\/?#]+)/.exec(location.pathname); return m ? m[1] : ''; },
-      bubbles: function (sc) { return sc.querySelectorAll('div.flex.gap-2 > div.relative > div.rounded-2xl'); },
+      /* 채팅형: 말풍선(div.rounded-2xl) 안에 문단 / 소설형: div[class="[contain:paint]"] > div 안에 문단 (말풍선 없음) */
+      bubbles: function (sc) { return sc.querySelectorAll('div.flex.gap-2 > div.relative > div.rounded-2xl, div[class="[contain:paint]"] > div:not(.moko-r)'); },
       root: function () { var b = SITE.bubbles(document)[0]; return b ? b.closest('.flex.flex-col.p-4') : null; },
       mds: function (root) { return Array.prototype.map.call(SITE.bubbles(root), function (b) { return b.querySelector('article.markdown-body') || b; }); },
       isPara: function (p) { return (p.tagName === 'P' || p.tagName === 'SPAN') && !p.classList.contains('moko-r'); },
-      paraCss: 'div.flex.gap-2 > div.relative > div.rounded-2xl > span, div.flex.gap-2 > div.relative > div.rounded-2xl article.markdown-body > p',
-      isUser: function (md) { var r = md.closest('.flex.gap-2'); return !!(r && r.classList.contains('justify-end')); },
-      strip: function (md) { return upTo(md, md.closest('.flex.gap-2')); },
+      paraCss: 'div[class="[contain:paint]"] > div > span, div[class="[contain:paint]"] > div article.markdown-body > p, div.flex.gap-2 > div.relative > div.rounded-2xl > span, div.flex.gap-2 > div.relative > div.rounded-2xl article.markdown-body > p',
+      isUser: function (md) { var r = md.closest('.flex.gap-2'); if (r) return r.classList.contains('justify-end'); var p = md.closest('div[class="[contain:paint]"]'); return !!(p && p.parentElement && p.parentElement.classList.contains('mb-4')); },   /* 소설형: 내 메시지는 div.mb-4 안 */
+      strip: function (md) { var r = md.closest('.flex.gap-2'); return r ? upTo(md, r) : []; },   /* 소설형은 걷어낼 말풍선이 없음 */
       roomName: function () { var b = document.querySelector('header button.truncate'); return txt(b); },
       composer: function () { var i = document.querySelector('form [contenteditable]'); return i ? { input: i, box: i.closest('form') } : null; },
       sendSel: 'form button[type="submit"],form button[aria-label*="전송"],form button[aria-label*="보내기"]',
