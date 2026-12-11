@@ -32,7 +32,7 @@
     if (!list.length) return null;
     var out = [];
     list.forEach(function (row) {
-      var body = row.querySelector('.moko-bub,.moko-plain,.moko-sd,.moko-narr');
+      var body = row.querySelector('.moko-bub,.moko-qd,.moko-plain,.moko-sd,.moko-narr');
       if (!body) return;
       var r2 = document.createRange();
       r2.selectNodeContents(body);
