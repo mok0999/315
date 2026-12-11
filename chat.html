@@ -30008,6 +30008,7 @@ function applyTeapotLook(L){
     else if(bg.mode==='image'&&/^data:image\//.test(bg.src||'')){
       /* 사진 위 그라데이션을 켰으면 그 색·진하기·방향으로, 아니면 '진하기'를 흰 막으로 흉내 낸다 */
       var og=bg.ovOn?{on:true,angle:+bg.ovAngle||180,fade:true,mid:50}:{on:false,angle:180,fade:true,mid:50};
+      if(bg.ovOn&&bg.ovType==='solid')og={on:false,angle:180,fade:true,mid:50};
       if(bg.ovOn&&hx(bg.ovColor)){ c.bgOverlay=hx(bg.ovColor); S.backgroundImage=Object.assign({},S.backgroundImage,{src:bg.src,overlayOpacity:Math.max(0,Math.min(100,+bg.ovOp||0)),overlayGrad:og,blur:+bg.blur||0}); }
       else { c.bgOverlay='#FFFFFF'; S.backgroundImage=Object.assign({},S.backgroundImage,{src:bg.src,overlayOpacity:Math.max(0,Math.min(100,100-(+bg.op||0))),overlayGrad:og,blur:+bg.blur||0}); }
     }
@@ -30079,10 +30080,10 @@ function buildSection(tries){
    +'<li>주소창에 <code>chrome://extensions</code> (엣지는 <code>edge://extensions</code>) 입력 → 탬퍼몽키 <b>세부정보</b> → <b>사용자 스크립트 허용</b> 켜기<br>(이 칸이 안 보이면 오른쪽 위 <b>개발자 모드</b>를 켜 주세요)</li>'
    +'<li>설치 주소(<code>'+URL_+'</code>)에 들어가면 탬퍼몽키 화면이 떠요 → <b>설치</b> 누르기</li>'
    +'<li>티팟으로 가서 새로고침하면 끝!</li>'
-   +'<li>스크립트가 켜지면 오른쪽 아래에 <b>[관리]</b> 버튼이 생겨요. 누르고 꾸미시면 돼요.</li>'
+   +'<li>채팅방 오른쪽 위 <b>톱니바퀴 바로 왼쪽 아이콘</b>을 누르면 관리자 창이 열려요. 여기서 꾸미시면 돼요.</li>'
    +'</ol></div></details>'
    +'<details><summary>사용법</summary><div class="ms-body"><ol>'
-   +'<li>관리자 창은 PC는 오른쪽 아래 <b>[관리]</b>, 아이폰은 오른쪽 위 <b>톱니바퀴 옆 아이콘</b>이에요.</li>'
+   +'<li>관리자 창은 PC·아이폰 모두 채팅방 오른쪽 위 <b>톱니바퀴 옆 아이콘</b>이에요.</li>'
    +'<li><b>채팅방마다 테마를 따로</b> 설정할 수 있어요. (관리자 창 → 발췌 탭 → 모든 채팅방 같은 설정 끄기)</li>'
    +'<li>꾸민 화면 그대로 글을 드래그하고 <b>[발췌]</b>를 누르면, 원래 발췌기가 그 테마 그대로 열려요. 거기서 +a로 더 꾸미시면 돼요!</li>'
    +'<li>모바일에서 실제로 써 보니 <b>로그</b> 테마가 제일 괜찮았어요. 대본 테마는 화면이 좁아서 비추천이에요.</li>'
