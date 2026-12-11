@@ -57,7 +57,7 @@
       room: function () { var m = /\/chat\/([^\/?#]+)/.exec(location.pathname); return m ? m[1] : ''; },
       root: function () { return document.querySelector('.space-y-3.py-4.font-pretendard'); },
       /* 방마다 두 가지 모양: .space-y-4 > .space-y-6 > p  또는  .space-y-4 > div.my-3 > p */
-      mds: function (root) { return Array.prototype.map.call(root.querySelectorAll('.rounded-lg .space-y-4'), function (e) { return e.querySelector(':scope > .text-muted-foreground.space-y-6') || e; }); },
+      mds: function (root) { return Array.prototype.map.call(root.querySelectorAll('.rounded-lg .space-y-4'), function (e) { var c = e.children.length === 1 && e.firstElementChild.classList.contains('space-y-6') ? e.firstElementChild : null; return c || e; }); },
       paras: function (md) { return Array.prototype.map.call(md.children, function (c) { return c.tagName === 'DIV' && c.children.length === 1 && c.firstElementChild.tagName === 'P' && !c.classList.contains('moko-r') ? c.firstElementChild : c; }); },
       isPara: function (p) { return p.tagName === 'P'; },
       paraCss: '.space-y-3.py-4.font-pretendard .space-y-4 p',
