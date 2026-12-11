@@ -4706,7 +4706,7 @@ function scriptRow(m,mem,gap,continued=false){
   // 같은 크기는 첫 기준선을 공유하고, 크기 변경 시 글자 중심을 유지한다.
   const dialogueFs=Number(L.bubbleFs)||Number(L.fs)||16;
   const nameOffset=scriptNameBaselineOffset(scriptFs,dialogueFs);
-  const name=`<div class="script-name ${nameHidden?'is-hidden':''}" style="color:${mem.color||'#424448'};font-size:${scriptFs}px;line-height:${L.lh};position:relative;top:${nameOffset}px;font-weight:${scriptNameFontWeight()};text-align:${L.scriptNameAlign||'left'};${subFontCss(L.scriptNameFont)}">${typeInline(scriptNameHTML(mem.name||'?',mem.scriptHighlight))}${L.scriptSeparator?`<span aria-hidden="true" style="position:absolute;left:calc(100% + ${(L.scriptNameGap??14)/2}px);top:0;transform:translateX(-50%);font-size:inherit;font-weight:inherit;line-height:inherit">|</span>`:''}</div>`;
+  const name=`<div class="script-name ${nameHidden?'is-hidden':''}" style="color:${mem.color||'#424448'};font-size:${scriptFs}px;line-height:${L.lh};position:relative;top:${nameOffset}px;font-weight:${scriptNameFontWeight()};text-align:${L.scriptNameAlign||'left'};${subFontCss(L.scriptNameFont)}">${typeInline(scriptNameHTML(mem.name||'?',mem.scriptHighlight))}${L.scriptSeparator?`<span aria-hidden="true" style="position:absolute;left:calc(100% + ${(L.scriptNameGap??14)/2}px);top:0;transform:translateX(-50%);font-size:inherit;font-weight:${L.scriptSeparatorBold===false?400:'inherit'};line-height:inherit">|</span>`:''}</div>`;
   const plain=`color:${state.colors.nText};font-size:${Number(L.bubbleFs)||L.fs}px;line-height:${L.lh};${bubbleTextAlignStyle()}${wbStyle()}`;
   return `<div class="pmsg script-row ${continued?'continuation':''}" style="margin-bottom:${gap}px;column-gap:${L.scriptNameGap??14}px;${scriptAlignmentStyle()}${bubblePadStyle()}">
     ${ctrlHTML(m.id)}
@@ -25766,9 +25766,10 @@ body:not(.mobile-ui) .composer-card #senderField#senderField #senderSel{width:10
  sec.querySelector('.flat-tool-body').prepend(document.getElementById('allThemeNameFontField'));
  const bold=document.getElementById('scriptNameBoldOn').closest('.toggle');
  const options=document.createElement('div');options.id='scriptExtraOptions';
- options.innerHTML='<div class="field" style="margin-top:12px"><label class="lb">이름 정렬</label><div class="seg" id="scriptNameAlignSeg"><button data-align="left">왼쪽</button><button data-align="center">가운데</button><button data-align="right">오른쪽</button></div></div><div class="toggle compact"><div class="t-lb">이름 / 대사 구분선 |</div><label class="sw"><input id="scriptSeparatorOn" type="checkbox"><span class="track"></span></label></div>';
+ options.innerHTML='<div class="field" style="margin-top:12px"><label class="lb">이름 정렬</label><div class="seg" id="scriptNameAlignSeg"><button data-align="left">왼쪽</button><button data-align="center">가운데</button><button data-align="right">오른쪽</button></div></div><div class="toggle compact"><div class="t-lb">이름 / 대사 구분선 |</div><label class="sw"><input id="scriptSeparatorOn" type="checkbox"><span class="track"></span></label></div><div class="toggle compact" id="scriptSepBoldRow"><div class="t-lb">구분선 굵게</div><label class="sw"><input id="scriptSeparatorBoldOn" type="checkbox" checked><span class="track"></span></label></div>';
  bold.after(options);
  options.querySelector('#scriptSeparatorOn').onchange=e=>{state.layout.scriptSeparator=e.target.checked;renderPreview();};
+ options.querySelector('#scriptSeparatorBoldOn').onchange=e=>{state.layout.scriptSeparatorBold=e.target.checked;renderPreview();};
  options.querySelectorAll('[data-align]').forEach(b=>b.onclick=()=>{state.layout.scriptNameAlign=b.dataset.align;renderPreview();});
  const theme=document.getElementById('bubbleThemeSection');
  const card=document.getElementById('cardLineField');
@@ -25784,6 +25785,8 @@ body:not(.mobile-ui) .composer-card #senderField#senderField #senderSel{width:10
   options.style.display=state.mode==='script'?'':'none';
   document.getElementById('scriptNameOptions').style.display=state.mode==='script'?'':'none';
   options.querySelector('input').checked=!!state.layout.scriptSeparator;
+  options.querySelector('#scriptSeparatorBoldOn').checked=state.layout.scriptSeparatorBold!==false;
+  options.querySelector('#scriptSepBoldRow').style.display=state.layout.scriptSeparator?'':'none';
   options.querySelectorAll('[data-align]').forEach(b=>b.classList.toggle('on',b.dataset.align===(state.layout.scriptNameAlign||'left')));
   theme.style.display=(state.mode==='log'||state.mode==='script')?'none':'';
   card.style.display='';cardReveal.classList.toggle('open',state.bubbleTheme==='card');cardReveal.inert=state.bubbleTheme!=='card';
@@ -29991,7 +29994,7 @@ function applyTeapotLook(L){
           window.setShadowExtra('bubble','x',y.bubbleShadowX); window.setShadowExtra('bubble','y',y.bubbleShadowY); window.setShadowExtra('bubble','opacity',y.bubbleShadowOpacity); }
       }catch(_){}
     }
-    S.hideNames=!!L.hideNames; y.scriptSeparator=!!L.scSep; y.scriptNarrationIndent=!!L.scNarrIndent;
+    S.hideNames=!!L.hideNames; y.scriptSeparator=!!L.scSep; y.scriptSeparatorBold=L.scSepBold!==false; y.scriptNarrationIndent=!!L.scNarrIndent;
     S.parenOn=!!L.parenOn; S.quoteOn=!!L.dqOn; S.stripQuoteMarks=!!L.stripQ;
     try{ var sq=document.getElementById('stripQuotesOn'); if(sq) sq.checked=S.stripQuoteMarks; }catch(_){}
     /* 배경 */
