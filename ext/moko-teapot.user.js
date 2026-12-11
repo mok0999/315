@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.18
+// @version      1.18.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -734,9 +734,13 @@
       if (!s || !s.isConnected || s.nextSibling !== r) r.remove();
     });
     if (skinCfg.mode === 'script') {
-      var w = measureNames(Object.keys(names));
-      if (w !== nameCol) { nameCol = w; }
-      root.style.setProperty('--moko-ncol', nameCol + 'px');
+      /* 이름 칸 = 화면에 실제로 그려진 이름 중 가장 넓은 것 (글꼴·굵기·자간·장평이 다 반영된 실제 폭).
+         그래야 구분선 | 이 '가장 긴 이름 끝'과 '대사 시작' 사이 한가운데에 온다. */
+      var w = 0;
+      root.querySelectorAll('.moko-s .moko-sn .moko-gi').forEach(function (g) { w = Math.max(w, g.getBoundingClientRect().width); });
+      w = w ? Math.ceil(w) : measureNames(Object.keys(names));
+      if (w !== nameCol) { nameCol = w; root.style.setProperty('--moko-ncol', nameCol + 'px'); }
+      else if (!root.style.getPropertyValue('--moko-ncol')) root.style.setProperty('--moko-ncol', nameCol + 'px');
     }
   }
   function isUserMd(md) { var a = md.parentElement && md.parentElement.closest('.items-end'); return !!(a && a.closest('.chat-viewer-scrollbar-autohide')); }
@@ -1818,7 +1822,8 @@
     /* 티팟이 페이지를 옮길 때 탭 이름·아이콘을 다시 써 넣으니, 머리 부분이 바뀌면 다시 맞춘다 */
     if (document.head) new MutationObserver(function () { if (!tabBusy && (skinCfg.tabTitle || skinCfg.favicon)) queueTab(); }).observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
     window.addEventListener('focus', function () { if (paneOpen) syncPane(); });
-    setInterval(watchRoom, 600);   /* 티팟은 채팅방을 옮겨도 새로고침하지 않아서 주소를 지켜본다 */
+    setInterval(watchRoom, 600);
+    try { document.fonts && document.fonts.addEventListener('loadingdone', function () { if (skinCfg.quote && skinCfg.mode === 'script') { nameCol = 0; scanQuotes(); } }); } catch (_) {}   /* 티팟은 채팅방을 옮겨도 새로고침하지 않아서 주소를 지켜본다 */
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && paneOpen) hidePane(); });
     window.__mokoTeapotSkin = openPane;
     var skinTimer = 0;
