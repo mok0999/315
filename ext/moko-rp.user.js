@@ -56,9 +56,11 @@
       label: '엘린',
       room: function () { var m = /\/chat\/([^\/?#]+)/.exec(location.pathname); return m ? m[1] : ''; },
       root: function () { return document.querySelector('.space-y-3.py-4.font-pretendard'); },
-      mds: function (root) { return root.querySelectorAll('.text-muted-foreground.space-y-6'); },
+      /* 방마다 두 가지 모양: .space-y-4 > .space-y-6 > p  또는  .space-y-4 > div.my-3 > p */
+      mds: function (root) { return Array.prototype.map.call(root.querySelectorAll('.rounded-lg .space-y-4'), function (e) { return e.querySelector(':scope > .text-muted-foreground.space-y-6') || e; }); },
+      paras: function (md) { return Array.prototype.map.call(md.children, function (c) { return c.tagName === 'DIV' && c.children.length === 1 && c.firstElementChild.tagName === 'P' && !c.classList.contains('moko-r') ? c.firstElementChild : c; }); },
       isPara: function (p) { return p.tagName === 'P'; },
-      paraCss: '.space-y-3.py-4.font-pretendard .space-y-6 > p',
+      paraCss: '.space-y-3.py-4.font-pretendard .space-y-4 p',
       isUser: function () { return false; },   /* 엘린은 내 메시지와 캐릭터 메시지가 같은 모양이라 구분하지 않는다 */
       strip: function () { return []; },
       roomName: function () { var t = document.title.replace(/^엘린\s*-\s*/, ''); return /^엘린/.test(document.title) && t !== document.title ? t : ''; },
@@ -804,6 +806,7 @@
     document.querySelectorAll('[data-moko-strip]').forEach(function (p) { p.removeAttribute('data-moko-strip'); });
   }
   /* 사이트가 글을 말풍선(배경·안쪽 여백) 안에 넣어 그리는 곳은, 발췌기 모양으로 볼 때 그 껍데기를 비운다 */
+  function paraList(md) { return SITE.paras ? SITE.paras(md) : Array.prototype.slice.call(md.children); }
   function stripMd(md) { (SITE.strip(md) || []).forEach(function (e) { if (e && !e.hasAttribute('data-moko-strip')) e.setAttribute('data-moko-strip', ''); }); }
   function scanQuotes() {
     quoteTimer = 0;
@@ -816,18 +819,18 @@
       stripMd(md);
       var prev = '', prevKind = '';   /* 줄 사이 간격: 같은 사람 이어 말하기 6px · 대사끼리 14px · 지문과 대사 사이는 설정값 */
       var G = num(skinCfg.rowGap, 14, 0, 80);
-      Array.prototype.forEach.call(md.children, function (p) {
+      paraList(md).forEach(function (p) {
         if (p.classList.contains('moko-r')) return;
         if (!SITE.isPara(p) || !simpleP(p) || !(p.textContent || '').trim()) { prev = ''; prevKind = ''; return; }
         var li = lineInfo(p), name = resolveName(li.name), cont = !!name && name === prev;
         if (name) names[name] = 1;
         var sig = renderVer + '|' + (cont ? 1 : 0) + '|' + name + '|' + p.innerHTML;
         var row = rows.get(p);
-        if (!row || row.parentNode !== md || p.nextSibling !== row) {
+        if (!row || row.parentNode !== p.parentNode || p.nextSibling !== row) {
           if (row && row.parentNode) row.parentNode.removeChild(row);
           row = document.createElement('div');
           row.__src = p; rows.set(p, row);
-          md.insertBefore(row, p.nextSibling);
+          p.parentNode.insertBefore(row, p.nextSibling);
         }
         if (row.__sig !== sig) {
           row.__sig = sig;
@@ -868,7 +871,7 @@
       rows.delete(md); md.removeAttribute('data-moko-src');
       return;
     }
-    var ps = Array.prototype.filter.call(md.children, function (c) { return SITE.isPara(c) && !c.classList.contains('moko-r'); });
+    var ps = paraList(md).filter(function (c) { return SITE.isPara(c) && !c.classList.contains('moko-r'); });
     var sig = renderVer + '|u|' + md.innerHTML;
     if (!row || row.parentNode !== md.parentNode || md.nextSibling !== row) {
       if (row && row.parentNode) row.parentNode.removeChild(row);
@@ -918,7 +921,7 @@
   function speakers() {
     var seen = {}, out = [];
     var rt = chatRoot(), all = [];
-    if (rt) Array.prototype.forEach.call(SITE.mds(rt), function (md) { if (!isUserMd(md)) Array.prototype.forEach.call(md.children, function (c) { if (SITE.isPara(c) && !c.classList.contains('moko-r')) all.push(c); }); });
+    if (rt) Array.prototype.forEach.call(SITE.mds(rt), function (md) { if (!isUserMd(md)) paraList(md).forEach(function (c) { if (SITE.isPara(c) && !c.classList.contains('moko-r')) all.push(c); }); });
     all.forEach(function (p) {
       var n = lineName(p);
       if (n && !seen[n]) { seen[n] = 1; out.push(n); }
