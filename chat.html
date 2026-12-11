@@ -29966,7 +29966,8 @@ function applyTeapotLook(L){
     if(['justify','left','center','right'].indexOf(L.narrAlign)>=0){ S.draftAlign=L.narrAlign; try{ if(typeof syncAlignSeg==='function')syncAlignSeg(); }catch(_){} }
     y.scriptNameBold=L.nameBold!==false; y.nameBold=L.nameBold!==false;
     /* 티팟 화면과 같은 폭·글자 크기로: 티팟 채팅 칸 너비 + 좌우 여백, 글자 폭 늘림 없이 */
-    if(+L.width>=200){ var mg=y.margin||{}; y.width=Math.max(300,Math.min(1000,Math.round(+L.width)+(+mg.l||0)+(+mg.r||0))); y.widthScale=100; }
+    if(+L.width>=200){ var mg=y.margin||{}; y.width=Math.max(300,Math.min(1000,Math.round(+L.width)+(+mg.l||0)+(+mg.r||0))); }
+    y.widthScale=isFinite(+L.ws)&&+L.ws>=70&&+L.ws<=130?+L.ws:100;
     if(L.typoOn){ if(isFinite(+L.fs)){y.fs=+L.fs;y.bubbleFs=null;} if(isFinite(+L.lh))y.lh=+L.lh; if(isFinite(+L.ls))y.letterSpacing=+L.ls; }
     if(L.font)y.font=String(L.font);
     y.cjkFontJa=L.fontJa||''; y.cjkFontZh=L.fontZh||'';
