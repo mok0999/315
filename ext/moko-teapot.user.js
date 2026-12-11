@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.19
+// @version      1.19.1
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -310,7 +310,7 @@
   function jsave(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch (_) { return false; } }
   var DEF = {
     op: 30, bgColor: '', bgMode: null, g1: '#E0C3FC', g2: '#8EC5FC', gAngle: 160, font: '', custom: '', fontJa: '', fontZh: '',
-    tabTitle: '', favicon: '', ws: 100, bgBlur: 0, ovOn: false, ovColor: '#000000', ovOp: 60, ovAngle: 180, hideNames: false, scSep: false, scNarrIndent: false, tsOn: false, tsColor: '#000000', tsBlur: 4, tsX: 0, tsY: 1, tsOp: 100, tsBubOff: false, bsOn: false, bsColor: '#000000', bsBlur: 4, bsX: 0, bsY: 3, bsOp: 100, cmpPhText: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
+    tabTitle: '', favicon: '', ws: 100, bgBlur: 0, ovOn: false, ovColor: '#000000', ovOp: 60, ovAngle: 180, hideNames: false, scSep: false, scSepBold: true, scNarrIndent: false, tsOn: false, tsColor: '#000000', tsBlur: 4, tsX: 0, tsY: 1, tsOp: 100, tsBubOff: false, bsOn: false, bsColor: '#000000', bsBlur: 4, bsX: 0, bsY: 3, bsOp: 100, cmpPhText: '', cmpBg: '', cmpLine: '', cmpText: '', cmpPh: '', sendBg: '', sendArrow: '', sendImg: '', stripQ: false, scGap: 14, scGapMode: 'column', scNameAlign: 'left', rowGap: 14, narrAlign: 'left', bubAlign: 'left', rowAlign: 'left', myBubble: '#424448', myText: '#FFFFFF', nameBold: true,
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
@@ -665,7 +665,7 @@
       var bx = num(C.bsX, 0, -12, 12) + 'px ' + num(C.bsY, 3, -12, 12) + 'px ', bb = num(C.bsBlur, 4, 0, 20), bc = rgba(C.bsColor, C.bsOp);
       css += '.moko-r .moko-bub{filter:drop-shadow(' + bx + (bb * 1.2) + 'px ' + bc + ')}.moko-r .moko-av{box-shadow:' + bx + (bb * 1.4) + 'px ' + bc + '}';
     }
-    css += '.moko-sep{position:absolute;top:0;right:' + (-num(C.scGap, 14, 0, 80) / 2) + 'px;transform:translateX(50%);font-style:normal;font-weight:inherit}';   /* 발췌기와 같게: 이름과 같은 굵기·색 */
+    css += '.moko-sep{position:absolute;top:0;right:' + (-num(C.scGap, 14, 0, 80) / 2) + 'px;transform:translateX(50%);font-style:normal;font-weight:' + (C.scSepBold === false ? 400 : 'inherit') + '}';   /* 발췌기와 같게: 이름과 같은 굵기·색 */
     if (C.scGapMode !== 'end') css += '.moko-narr.sc-in{padding-left:calc(var(--moko-ncol,96px) + ' + num(C.scGap, 14, 0, 80) + 'px)}';
     if (C.mode === 'normal' && C.rowAlign !== 'left') css += '.moko-n{justify-content:' + (C.rowAlign === 'right' ? 'flex-end' : 'center') + '}.moko-n .moko-body{flex:0 1 auto}';
     if (C.mode === 'normal' || C.mode === 'messenger') {
@@ -903,7 +903,7 @@
     return (bm === 'image' ? bgData() : Promise.resolve('')).then(function (src) {
       return {
         mode: C.mode, btheme: C.btheme, shape: C.shape, tail: C.tail !== false, radius: C.radius, bpx: C.bpx, bpy: C.bpy, nameSize: C.nameSize,
-        stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: true, fs: C.fs, lh: C.lh, ls: C.ls, ws: num(C.ws, 100, 70, 130), width: chatColWidth(),
+        stripQ: !!C.stripQ, hideNames: !!C.hideNames, scSep: !!C.scSep, scSepBold: C.scSepBold !== false, scNarrIndent: !!C.scNarrIndent, shadow: { tsOn: !!C.tsOn, tsColor: hex(C.tsColor, '#000000'), tsBlur: num(C.tsBlur, 4, 0, 20), tsX: num(C.tsX, 0, -12, 12), tsY: num(C.tsY, 1, -12, 12), tsOp: num(C.tsOp, 100, 0, 100), tsBubOff: !!C.tsBubOff, bsOn: !!C.bsOn, bsColor: hex(C.bsColor, '#000000'), bsBlur: num(C.bsBlur, 4, 0, 20), bsX: num(C.bsX, 0, -12, 12), bsY: num(C.bsY, 3, -12, 12), bsOp: num(C.bsOp, 100, 0, 100) }, rowGap: num(C.rowGap, 14, 0, 80), scGap: num(C.scGap, 14, 0, 80), scGapMode: C.scGapMode === 'end' ? 'end' : 'column', scNameAlign: al(C.scNameAlign), indent: !!C.indent, narrAlign: al(C.narrAlign), bubAlign: al(C.bubAlign), rowAlign: C.rowAlign === 'center' || C.rowAlign === 'right' ? C.rowAlign : 'left', nameBold: C.nameBold !== false, typoOn: true, fs: C.fs, lh: C.lh, ls: C.ls, ws: num(C.ws, 100, 70, 130), width: chatColWidth(),
         font: fontForApp(), fontJa: C.fontJa || '', fontZh: C.fontZh || '',
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
@@ -1311,8 +1311,7 @@
           + range('scGap', '이름과 대사 사이', 0, 60, 1)
           + '<div id="scAlignWrap">' + lbl('이름 위치') + seg('scNameAlign', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) + '</div>'
           + '<div class="hint">이름 칸은 이 채팅에 나오는 이름 중 가장 긴 것에 맞춰요.</div>'
-          + '<div style="margin-top:8px">' + tog('scSep', '이름 / 대사 구분선 |') + tog('scNarrIndent', '지문 시작을 대사 시작에 맞춤') + '</div>'
-
+          + '<div style="margin-top:8px">' + tog('scSep', '이름 / 대사 구분선 |') + '<div id="scSepBoldWrap">' + tog('scSepBold', '구분선 굵게') + '</div>' + tog('scNarrIndent', '지문 시작을 대사 시작에 맞춤') + '</div>'
           + '</div></div></div>'
           + tog('hideNames', '이름 숨기기', '말풍선·대사 위의 이름을 안 보이게 해요') + tog('nameBold', '이름 굵게') + tog('stripQ', '" " · 「」 삭제', '대사(말풍선)에서만 따옴표 기호를 지워요. 지문은 그대로'))
       + acc('color', '색', '<div class="chips"><span id="bubbleWrap">' + chip('bubble', '말풍선') + '</span>' + chip('text', '대사 글자') + chip('narr', '지문 글자')
@@ -1463,7 +1462,7 @@
     ['mode', 'btheme', 'shape', 'narrAlign', 'bubAlign', 'rowAlign', 'scGapMode', 'scNameAlign'].forEach(function (k) {
       $(k).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set(k, b.getAttribute('data-v')); });
     });
-    ['tail', 'parenOn', 'dqOn', 'indent', 'nameBold', 'stripQ', 'hideNames', 'scSep', 'scNarrIndent'].forEach(function (k) { $(k).addEventListener('change', function (e) { set(k, e.target.checked); }); });
+    ['tail', 'parenOn', 'dqOn', 'indent', 'nameBold', 'stripQ', 'hideNames', 'scSep', 'scSepBold', 'scNarrIndent'].forEach(function (k) { $(k).addEventListener('change', function (e) { set(k, e.target.checked); }); });
     ['bubble', 'text', 'narr', 'cardLine', 'paren', 'dq', 'myBubble', 'myText'].forEach(function (k) {
       $(k).addEventListener('input', function (e) { skinCfg[k] = e.target.value.toUpperCase(); skinSave(); $(k + 'V').textContent = skinCfg[k]; rerender(); });
     });
@@ -1714,6 +1713,7 @@
     $('bubbleWrap').style.display = bubbly ? '' : 'none';
     $('myWrap1').style.display = $('myWrap2').style.display = C.mode === 'messenger' ? '' : 'none';
     ['tail', 'parenOn', 'dqOn', 'indent', 'stripQ', 'hideNames', 'scSep', 'scNarrIndent'].forEach(function (k) { $(k).checked = !!C[k]; });
+    $('scSepBold').checked = C.scSepBold !== false; $('scSepBoldWrap').style.display = C.scSep ? '' : 'none';
     $('nameBold').checked = C.nameBold !== false;
     ['bubble', 'text', 'narr', 'cardLine', 'paren', 'dq', 'myBubble', 'myText'].forEach(function (k) { var v = hex(C[k], DEF[k]); $(k).value = v.toLowerCase(); $(k).parentNode.style.background = v; $(k + 'V').textContent = v.toUpperCase(); });
     $('colorS').innerHTML = ['bubble', 'text', 'narr'].map(function (k) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:3px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);background:' + hex(C[k], DEF[k]) + '"></span>'; }).join('');
