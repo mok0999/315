@@ -30386,5 +30386,73 @@ window.__mkKeepSpaces=function(root){
   while((n=w.nextNode())) visit(n);
 };
 </script>
+<!-- ===================================================================
+     moko bg ratio v1 — 캔버스 비율을 배경 사진 비율에 맞추기
+     · 캔버스 비율 목록의 '배경 사진 비율' 또는 배경 이미지 칸의 스위치로 켠다.
+     · 켜 두면 사진을 바꿔도 비율이 따라간다. 다른 비율을 고르면 꺼진다.
+     · 비율은 기존 '가로:세로' 계산을 그대로 쓴다 (짧은 쪽 1 기준 소수비).
+     =================================================================== -->
+<script id="moko-bg-ratio">
+(function(){
+  const sel=document.getElementById('ratioSel'); if(!sel||typeof window.setRatio!=='function') return;
+  const opt=new Option('배경 사진 비율','bg');
+  const custom=sel.querySelector('option[value="custom"]');
+  sel.insertBefore(opt,custom||null);
+  /* 배경 이미지 칸 스위치 */
+  const pv=document.getElementById('bgImgPreviewWrap');
+  let sw=null;
+  if(pv){
+    const t=document.createElement('div'); t.className='toggle compact'; t.id='bgRatioToggle'; t.style.marginTop='10px';
+    t.title='캔버스 가로:세로를 배경 사진과 똑같이 맞춰요';
+    t.innerHTML='<div class="t-lb">캔버스를 사진 비율에 맞추기</div><label class="sw"><input id="bgRatioOn" type="checkbox"><span class="track"></span></label>';
+    pv.insertAdjacentElement('afterend',t); sw=t.querySelector('input');
+    sw.addEventListener('change',()=>window.setRatio(sw.checked?'bg':'auto'));
+  }
+  const on=()=>!!(state.export&&state.export.ratioBg);
+  function photoRatio(){
+    const B=state.backgroundImage; if(!B||!B.src||state.transparentBg) return null;
+    const n=typeof backgroundNaturalSize==='function'?backgroundNaturalSize(B.src):null;
+    if(!n||!(n.w>0&&n.h>0)) return undefined;   /* 아직 크기를 모름 */
+    const r=x=>Math.round(x*10000)/10000;
+    return n.w>=n.h ? r(n.w/n.h)+':1' : '1:'+r(n.h/n.w);
+  }
+  const prevSet=window.setRatio;
+  window.setRatio=function(v){
+    if(v==='bg'){
+      const pr=photoRatio();
+      if(pr===null){
+        state.export.ratioBg=false;
+        try{ if(typeof window.toast==='function') window.toast('배경 이미지를 먼저 넣어 주세요'); }catch(_){}
+        return prevSet.call(this,state.export.ratio==='bg'?'auto':(state.export.ratio||'auto'));
+      }
+      state.export.ratioBg=true;
+      return prevSet.call(this,pr||state.export.ratio||'auto');
+    }
+    state.export.ratioBg=false;
+    return prevSet.apply(this,arguments);
+  };
+  let wait=0;
+  const prevRender=window.renderPreview;
+  window.renderPreview=function(){
+    if(on()){
+      const pr=photoRatio();
+      if(pr===null){ state.export.ratioBg=false; state.export.ratio='auto'; }   /* 사진을 지우면 자동으로 */
+      else if(pr===undefined){ if(!wait) wait=setTimeout(()=>{ wait=0; window.renderPreview(); },150); }
+      else if(state.export.ratio!==pr) state.export.ratio=pr;
+    }
+    const res=prevRender.apply(this,arguments);
+    try{
+      if(on()){
+        sel.value='bg';
+        ['mkRatioCustom','mkRatioCustomHint'].forEach(id=>{ const e=document.getElementById(id); if(e) e.classList.remove('on'); });
+      }else if(sel.value==='bg'){ sel.value=state.export.ratio||'auto'; }
+      if(sw) sw.checked=on();
+      const tg=document.getElementById('bgRatioToggle'); if(tg) tg.style.display=state.backgroundImage&&state.backgroundImage.src?'':'none';
+    }catch(_){}
+    return res;
+  };
+  try{ window.renderPreview(); }catch(_){}
+})();
+</script>
 </body>
 </html>
