@@ -29977,6 +29977,7 @@ function applyTeapotLook(L){
           window.setShadowExtra('bubble','x',y.bubbleShadowX); window.setShadowExtra('bubble','y',y.bubbleShadowY); window.setShadowExtra('bubble','opacity',y.bubbleShadowOpacity); }
       }catch(_){}
     }
+    S.hideNames=!!L.hideNames; y.scriptSeparator=!!L.scSep; y.scriptNarrationIndent=!!L.scNarrIndent;
     S.parenOn=!!L.parenOn; S.quoteOn=!!L.dqOn; S.stripQuoteMarks=!!L.stripQ;
     try{ var sq=document.getElementById('stripQuotesOn'); if(sq) sq.checked=S.stripQuoteMarks; }catch(_){}
     /* 배경 */
@@ -29987,7 +29988,12 @@ function applyTeapotLook(L){
     c.bg='#FFFFFF';
     if(bg.mode==='color'&&hx(bg.color))c.bg=hx(bg.color);
     else if(bg.mode==='grad'&&hx(bg.g1)&&hx(bg.g2)){ c.gradFrom=hx(bg.g1); c.gradTo=hx(bg.g2); S.gradient=Object.assign({},S.gradient,{on:true,angle:+bg.angle||180,useVia:false}); }
-    else if(bg.mode==='image'&&/^data:image\//.test(bg.src||'')){ c.bgOverlay='#FFFFFF'; S.backgroundImage=Object.assign({},S.backgroundImage,{src:bg.src,overlayOpacity:Math.max(0,Math.min(100,100-(+bg.op||0)))}); }
+    else if(bg.mode==='image'&&/^data:image\//.test(bg.src||'')){
+      /* 사진 위 그라데이션을 켰으면 그 색·진하기·방향으로, 아니면 '진하기'를 흰 막으로 흉내 낸다 */
+      var og=bg.ovOn?{on:true,angle:+bg.ovAngle||180,fade:true,mid:50}:{on:false,angle:180,fade:true,mid:50};
+      if(bg.ovOn&&hx(bg.ovColor)){ c.bgOverlay=hx(bg.ovColor); S.backgroundImage=Object.assign({},S.backgroundImage,{src:bg.src,overlayOpacity:Math.max(0,Math.min(100,+bg.ovOp||0)),overlayGrad:og,blur:+bg.blur||0}); }
+      else { c.bgOverlay='#FFFFFF'; S.backgroundImage=Object.assign({},S.backgroundImage,{src:bg.src,overlayOpacity:Math.max(0,Math.min(100,100-(+bg.op||0))),overlayGrad:og,blur:+bg.blur||0}); }
+    }
     /* 멤버: 같은 이름이 있으면 고치고 없으면 만든다. 페르소나는 '나'로 */
     (L.members||[]).forEach(function(m){
       var n=String(m&&m.name||'').trim(); if(!n)return;
