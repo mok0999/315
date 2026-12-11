@@ -29957,7 +29957,7 @@ window.addEventListener('hashchange',take);
   if(typeof syncControlsFromState==='function'){ var sc=syncControlsFromState; window.syncControlsFromState=function(){ var r=sc.apply(this,arguments); apply(); return r; }; }
   apply();
 })();
-var TEAPOT_ORIGIN=/^https:\/\/([a-z0-9-]+\.)*teapotchat\.com$/;
+var TEAPOT_ORIGIN=/^https:\/\/(([a-z0-9-]+\.)*(teapotchat\.com|caveduck\.io|elyn\.ai)|crack\.wrtn\.ai)$/;
 var HEXC=/^#[0-9a-f]{6}$/i;
 function applyTeapotLook(L){
   try{
