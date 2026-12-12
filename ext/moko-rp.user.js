@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         케이브덕·크랙·엘린 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.3
+// @version      1.4
 // @description  (PC) 케이브덕·크랙·엘린에서 글을 긁으면 [발췌] 버튼이 떠요. 머리말 아이콘으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·입력창을 꾸밀 수 있어요. 티팟 확프와는 따로 움직여요.
 // @match        https://caveduck.io/*
 // @match        https://*.caveduck.io/*
@@ -363,7 +363,9 @@
   var GF = function (q) { return 'https://fonts.googleapis.com/css2?family=' + q + '&display=swap'; };
   var FONTS = [
     { id: '', name: '' + SL + ' 기본' },
-    { id: 'pretendard', name: '프리텐다드', fam: "'Pretendard'", css: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css' },
+    /* 케이브덕·크랙·엘린은 원래 자기 'Pretendard'(가변 글꼴)를 쓰고 있어서, 같은 이름으로 부르면 사이트 것이 그대로 나온다.
+       발췌기와 똑같은 정적 프리텐다드를 다른 이름(MokoPretendard)으로 따로 불러온다. */
+    { id: 'pretendard', name: '프리텐다드', fam: "'MokoPretendard'", css: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css', rename: ['Pretendard', 'MokoPretendard'] },
     { id: 'notosanskr', name: '본고딕 (Noto)', fam: "'Noto Sans KR'", css: GF('Noto+Sans+KR:wght@400;700') },
     { id: 'nanummyeongjo', name: '나눔명조', fam: "'Nanum Myeongjo'", css: GF('Nanum+Myeongjo:wght@400;700'), serif: 1 },
     { id: 'kopubbatang', name: 'KoPub 바탕체', fam: "'KoPub Batang'", css: 'https://cdn.jsdelivr.net/npm/font-kopub@1.0/kopubbatang.min.css', serif: 1 },
@@ -516,6 +518,17 @@
 
   /* --- 글꼴 --- */
   var fontStyle = null, fontLinks = {};
+  /* 글꼴 CSS 를 받아 @font-face 이름만 바꿔 넣는다 (사이트에 같은 이름 글꼴이 있을 때) */
+  function loadRenamed(url, from, to) {
+    var key = url + '#' + to; if (fontLinks[key]) return; fontLinks[key] = 1;
+    fetch(url).then(function (r) { return r.text(); }).then(function (css) {
+      var base = url.replace(/[^\/]*$/, '');
+      css = css.replace(/font-family\s*:\s*(['"]?)([^;'"}]+)\1/g, function (m0, q, fam) { return fam.trim() === from ? "font-family:'" + to + "'" : m0; })
+        .replace(/url\((['"]?)(?!data:|https?:|\/\/)([^)'"]+)\1\)/g, function (m0, q, u) { return 'url("' + base + u + '")'; });
+      var st = document.createElement('style'); st.setAttribute('data-moko-font', to); st.textContent = css;
+      (document.head || document.documentElement).appendChild(st);
+    }).catch(function () { fontLinks[key] = 0; });
+  }
   function loadCss(url) {
     if (!url || fontLinks[url]) return;
     var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = url;
@@ -525,7 +538,7 @@
     var f = FONTS.find(function (x) { return x.id === skinCfg.font; });
     if (!f || !f.id) return '';
     if (f.id === 'custom') { var c = String(skinCfg.custom || '').trim(); return c ? '"' + c.replace(/["\\]/g, '') + '"' : ''; }
-    loadCss(f.css);
+    if (f.rename) loadRenamed(f.css, f.rename[0], f.rename[1]); else loadCss(f.css);
     return f.fam;
   }
   /* 일본어(가나·한자) / 중국어(한자) 글씨체: 고른 것만 불러온다 */
@@ -1721,7 +1734,12 @@
       });
     });
     /* 글꼴 */
-    $('font').addEventListener('change', function (e) { set('font', e.target.value, 'font'); });
+    $('font').addEventListener('change', function (e) {
+      /* 프리텐다드는 사이트도 쓰는 글꼴이라 글꼴만 바꾸면 티가 안 난다. 발췌기 기본 글자 간격(자간 -0.5px · 줄 간격 1.55)을 같이 맞춘다.
+         이미 크기·간격을 직접 만졌으면 그대로 둔다. */
+      if (e.target.value === 'pretendard' && !skinCfg.typoOn) { skinCfg.typoOn = true; skinCfg.fs = 16; skinCfg.lh = 1.55; skinCfg.ls = -0.5; }
+      set('font', e.target.value, 'font');
+    });
     $('fontJa').addEventListener('change', function (e) { set('fontJa', e.target.value, 'font'); });
     $('fontZh').addEventListener('change', function (e) { set('fontZh', e.target.value, 'font'); });
     $('custom').addEventListener('input', function (e) { skinCfg.custom = e.target.value; skinSave(); applyFont(); });
