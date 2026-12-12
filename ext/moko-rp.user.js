@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         케이브덕·크랙·엘린 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.2
+// @version      1.3
 // @description  (PC) 케이브덕·크랙·엘린에서 글을 긁으면 [발췌] 버튼이 떠요. 머리말 아이콘으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·입력창을 꾸밀 수 있어요. 티팟 확프와는 따로 움직여요.
 // @match        https://caveduck.io/*
 // @match        https://*.caveduck.io/*
@@ -67,7 +67,14 @@
       isUser: function () { return false; },   /* 엘린은 내 메시지와 캐릭터 메시지가 같은 모양이라 구분하지 않는다 */
       strip: function () { return []; },
       roomName: function () { var t = document.title.replace(/^엘린\s*-\s*/, ''); return /^엘린/.test(document.title) && t !== document.title ? t : ''; },
-      composer: function () { var i = document.querySelector('form textarea'); return i ? { input: i, box: i.closest('form') } : null; },
+      /* 눈에 보이는 입력창 상자는 form 이 아니라 그 바깥 회색 둥근 판(form 위로 3칸쯤) — 배경색이 있는 첫 조상을 쓴다 */
+      composer: function () {
+        var i = document.querySelector('form textarea'); if (!i) return null;
+        var old = document.querySelector('[data-moko-cmp]'); if (old && old.contains(i)) return { input: i, box: old };
+        var f = i.closest('form'), b = f;
+        for (var k = 0; k < 5 && b; k++) { var c = getComputedStyle(b).backgroundColor; if (c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c)) break; b = b.parentElement; }
+        return { input: i, box: b || f };
+      },
       sendSel: 'form button[type="submit"]:last-of-type',
       hdrAnchor: function () { return document.querySelector('button[aria-label="채팅 검색"]'); }
     }
@@ -830,7 +837,12 @@
         if (p.classList.contains('moko-r')) return;
         if (!SITE.isPara(p) || !simpleP(p) || !(p.textContent || '').trim()) { prev = ''; prevKind = ''; return; }
         /* 한 문단 안에 빈 줄(<br><br>)로 대사와 지문이 같이 들어오는 곳(케이브덕)은 빈 줄마다 따로 나눠 그린다 */
-        var parts = splitPara(p), list = p.__mrows || (p.__mrows = []), anchor = p;
+        var parts = splitPara(p), list = p.__mrows, anchor = p;
+        if (!list) {
+          list = p.__mrows = [];
+          /* 같은 글을 사이트가 새 문단으로 바꿔 끼운 경우: 바로 뒤에 남은 옛 줄을 그대로 물려받는다 (다시 안 그림) */
+          for (var nx = p.nextSibling; nx && nx.nodeType === 1 && nx.classList.contains('moko-r') && nx.__src && nx.__src !== p && !nx.__src.isConnected; nx = nx.nextSibling) { nx.__src = p; list.push(nx); }
+        }
         parts.forEach(function (part, i) {
           var li = lineInfo(part), name = resolveName(li.name), cont = !!name && name === prev;
           if (name) names[name] = 1;
@@ -2012,6 +2024,18 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && paneOpen) hidePane(); });
     window.__mokoRpSkin = openPane;
     var skinTimer = 0;
+    /* 사이트가 글 문단을 통째로 새로 그리면(엘린은 몇 초마다) 다음 화면이 그려지기 전에 바로 다시 입힌다 — 안 그러면 원래 글이 잠깐 보였다 사라진다 */
+    new MutationObserver(function (list) {
+      if (!skinCfg.quote) return;
+      var rt = chatRoot(); if (!rt) return;
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i]; if (m.type !== 'childList' || !rt.contains(m.target) || (m.target.closest && m.target.closest('.moko-r'))) continue;
+        var hit = false;
+        m.removedNodes.forEach(function (n) { if (n.nodeType === 1 && (n.classList.contains('moko-r') || (n.querySelector && n.querySelector('.moko-r')))) hit = true; });
+        m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && !n.classList.contains('moko-r') && (n.tagName === 'P' || n.tagName === 'SPAN' || (n.querySelector && n.querySelector('p')))) hit = true; });
+        if (hit) { if (quoteTimer) { clearTimeout(quoteTimer); quoteTimer = 0; } scanQuotes(); return; }
+      }
+    }).observe(document.body || document.documentElement, { childList: true, subtree: true });
     new MutationObserver(function (list) {
       /* 내가 그린 줄만 바뀐 거면 무시 */
       var mine = list.every(function (m) { var t = m.target.nodeType === 1 ? m.target : m.target.parentNode; return t && t.closest && t.closest('.moko-r,[data-moko-bg],[data-moko-hdr]'); });
