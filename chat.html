@@ -5248,7 +5248,6 @@ function applyBackgroundLayers(){
       image.style.backgroundSize=(natural.w*fit)+'px '+(natural.h*fit)+'px';
     }else image.style.backgroundSize='contain';
   }else image.style.backgroundSize=B.size+'% auto';
-  image.style.backgroundPosition=B.x+'% '+B.y+'%';
   image.style.filter=B.blur?'blur('+B.blur+'px)':'none';
   const rotation=Number(B.rotation)||0;
   const lw=image.offsetWidth||canvas.offsetWidth||1, lh=image.offsetHeight||canvas.offsetHeight||1;
@@ -5268,7 +5267,13 @@ function applyBackgroundLayers(){
     coverScale=Math.max((lw*rc+lh*rs)/lw,(lw*rs+lh*rc)/lh);
   }
   const totalScale=B.fit==='contain'?1:bgScale*coverScale;
-  image.style.transform=`translate(${Number(B.offsetX)||0}px,${Number(B.offsetY)||0}px) rotate(${rotation}deg) scale(${totalScale})`;
+  /* 가로·세로 위치는 레이어(캔버스 크기)를 통째로 옮기지 않고 레이어 안에서 사진만 옮긴다.
+     레이어를 옮기면 확대해 둔 사진의 바깥 부분이 잘린 채로 밀려 빈 곳이 생긴다.
+     화면 기준 방향을 지키려고 회전·배율을 되돌려 레이어 좌표로 바꾼다. */
+  const ox=Number(B.offsetX)||0, oy=Number(B.offsetY)||0, rr=-rotation*Math.PI/180;
+  const lx=(ox*Math.cos(rr)-oy*Math.sin(rr))/totalScale, ly=(ox*Math.sin(rr)+oy*Math.cos(rr))/totalScale;
+  image.style.backgroundPosition=`calc(${B.x}% + ${lx.toFixed(2)}px) calc(${B.y}% + ${ly.toFixed(2)}px)`;
+  image.style.transform=`rotate(${rotation}deg) scale(${totalScale})`;
   image.style.transformOrigin='center center';
   overlay.style.background=state.colors.bgOverlay;overlay.style.opacity=String(B.overlayOpacity/100);
   chat.classList.toggle('bubble-tail-off',!state.layout.tailOn);
