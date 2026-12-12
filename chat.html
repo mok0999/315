@@ -30459,5 +30459,60 @@ window.__mkKeepSpaces=function(root){
   try{ window.renderPreview(); }catch(_){}
 })();
 </script>
+<!-- ===================================================================
+     moko credit theme v1 — 서명 모양(테마)
+     · 한 줄  : 캐릭터 · 제작자 (기존 그대로)
+     · 두 줄  : 캐릭터 이름을 크게 위에, 제작자를 작게 아래에. 정렬(좌·가운데·우)을 그대로 따른다.
+     서명 HTML 은 모두 creditPartsHTML() 을 거치므로(기본 줄 · 페이지 번호 줄 · 소설 단) 여기만 감싸면 된다.
+     =================================================================== -->
+<script id="moko-credit-theme">
+(function(){
+  if(typeof window.creditPartsHTML!=='function'||!document.getElementById('creditAlignSeg')) return;
+  const THEMES=[['inline','한 줄'],['stack','두 줄']];
+  /* 모양 고르기 — 위치(정렬) 칸 바로 아래 */
+  const alignField=document.getElementById('creditAlignSeg').closest('.field');
+  const f=document.createElement('div'); f.className='field'; f.style.cssText='margin-top:0;margin-bottom:14px';
+  f.innerHTML='<label class="lb">모양</label><div class="seg" id="creditThemeSeg">'
+    +THEMES.map(t=>'<button type="button" data-v="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'
+    +'<div class="field-help" id="creditThemeHelp" style="margin-top:6px;font-size:11px;opacity:.7"></div>';
+  alignField.insertAdjacentElement('afterend',f);
+  const seg=f.querySelector('#creditThemeSeg'), help=f.querySelector('#creditThemeHelp');
+  const cur=()=>{ const t=state.credit&&state.credit.theme; return THEMES.some(x=>x[0]===t)?t:'inline'; };
+  function sync(){
+    const t=cur();
+    [...seg.children].forEach(b=>b.classList.toggle('on',b.dataset.v===t));
+    help.textContent=t==='stack'?'캐릭터 이름이 위에 크게, 제작자가 아래에 작게 나와요':'';
+  }
+  seg.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-v]'); if(!b) return;
+    try{ if(typeof window.pushUndo==='function') window.pushUndo('서명 모양 변경'); }catch(_){}
+    state.credit.theme=b.dataset.v; sync(); renderPreview();
+  });
+
+  const prevParts=window.creditPartsHTML;
+  window.creditPartsHTML=function(){
+    const c=state.credit;
+    if(cur()!=='stack') return prevParts.apply(this,arguments);
+    const esc2=typeof esc==='function'?esc:(x=>String(x).replace(/[&<>"]/g,ch=>'&#'+ch.charCodeAt(0)+';'));
+    const line=(key,big)=>{
+      const text=String(c[key]||'').trim(); if(!text) return '';
+      const st=creditPartStyle(key), part=c[key+'Style']||{};
+      const color=/^#[0-9a-f]{6}$/i.test(st.color)?st.color:'#8A8F98';
+      /* 위 줄은 따로 굵기를 정하지 않았으면 굵게 */
+      const bold=big?(part.bold!=null?!!part.bold:true):!!st.bold;
+      return '<span class="credit-part credit-'+key+'" style="display:block;font-weight:'+(bold?700:400)+';font-style:'+(st.italic?'italic':'normal')
+        +';color:'+color+';'+(big?'font-size:1.6em;letter-spacing:.01em;':'')+'">'+esc2(text)+'</span>';
+    };
+    const top=line('character',true), bottom=line('maker',!top);
+    if(!top&&!bottom) return '';
+    const al=c.align==='left'?'flex-start':c.align==='center'?'center':'flex-end';
+    return '<span class="credit-stack" style="display:inline-flex;flex-direction:column;align-items:'+al
+      +';text-align:'+(c.align||'right')+';line-height:1.15;gap:.12em;vertical-align:bottom;white-space:nowrap">'+top+bottom+'</span>';
+  };
+  const prevRender=window.renderPreview;
+  window.renderPreview=function(){ const r=prevRender.apply(this,arguments); try{ sync(); }catch(_){} return r; };
+  sync();
+})();
+</script>
 </body>
 </html>
