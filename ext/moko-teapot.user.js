@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.25
+// @version      1.26
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -30,7 +30,7 @@
     if (!rng.intersectsNode(root)) return null;
     var list = Array.prototype.filter.call(root.querySelectorAll('.moko-r'), function (r) { return rng.intersectsNode(r); });
     if (!list.length) return null;
-    var out = [];
+    var out = [], prevLi = null;
     list.forEach(function (row) {
       var body = row.querySelector('.moko-bub,.moko-qd,.moko-plain,.moko-sd,.moko-narr');
       if (!body) return;
@@ -43,7 +43,11 @@
       var t = frag.textContent.replace(/\u00A0/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').trim();
       if (!t) return;
       var name = row.getAttribute('data-name');
-      out.push(name ? name + '｜' + t : t);
+      /* 같은 목록의 항목끼리는 한 줄씩만 띄워 한 덩어리로 */
+      var isLi = row.hasAttribute('data-li');
+      if (isLi && prevLi && prevLi === row.__src && out.length) out[out.length - 1] += '\n' + t;
+      else out.push(name ? name + '｜' + t : t);
+      prevLi = isLi ? row.__src : null;
     });
     return out.length ? out.join('\n\n') : null;
   }
@@ -747,6 +751,33 @@
       var G = num(skinCfg.rowGap, 14, 0, 80);
       Array.prototype.forEach.call(md.children, function (p) {
         if (p.classList.contains('moko-r')) return;
+        /* 목록(- 항목 · 1. 항목): 항목마다 지문 한 줄로 그린다. 안 그리면 원래 목록이 말풍선에 딱 붙어 남고 색도 따로 논다 */
+        if ((p.tagName === 'UL' || p.tagName === 'OL') && listOK(p)) {
+          var items = Array.prototype.filter.call(p.children, function (c) { return c.tagName === 'LI'; });
+          var rl = p.__mrows || (p.__mrows = []), anchor = p, start = parseInt(p.getAttribute('start'), 10) || 1;
+          items.forEach(function (it, i) {
+            var src = it.querySelector(':scope > p') || it;
+            var mark = p.tagName === 'OL' ? (start + i) + '. ' : '- ';
+            var sig = renderVer + '|li|' + mark + src.innerHTML;
+            var row = rl[i];
+            if (!row || row.parentNode !== md || anchor.nextSibling !== row) {
+              if (row && row.parentNode) row.parentNode.removeChild(row);
+              row = document.createElement('div'); row.__src = p; rl[i] = row;
+              md.insertBefore(row, anchor.nextSibling);
+            }
+            if (row.__sig !== sig) {
+              row.__sig = sig; row.className = 'moko-r'; row.removeAttribute('data-name'); row.setAttribute('data-li', '');
+              row.innerHTML = rowHTML({ name: '', html: gs(esc(mark) + paraHTML(src, false, '')) }, false);
+            }
+            var mt = i ? 4 : (!prevKind ? 0 : prevKind === 'line' ? G : 16);
+            if (row.style.marginTop !== mt + 'px') row.style.marginTop = mt + 'px';
+            anchor = row;
+          });
+          rl.splice(items.length).forEach(function (r) { if (r.parentNode) r.parentNode.removeChild(r); });
+          if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
+          prev = ''; prevKind = 'narr';
+          return;
+        }
         if (p.tagName !== 'P' || !simpleP(p)) { prev = ''; prevKind = ''; return; }
         var li = lineInfo(p), name = resolveName(li.name), cont = !!name && name === prev;
         if (name) names[name] = 1;
@@ -776,7 +807,9 @@
     /* 원래 문단이 사라진 줄은 치운다 */
     root.querySelectorAll('.moko-r').forEach(function (r) {
       var s = r.__src;
-      if (!s || !s.isConnected || s.nextSibling !== r) r.remove();
+      if (!s || !s.isConnected) { r.remove(); return; }
+      if (s.__mrows) { if (s.__mrows.indexOf(r) < 0) r.remove(); return; }
+      if (s.nextSibling !== r) r.remove();
     });
     if (skinCfg.mode === 'script') {
       /* 이름 칸 = 화면에 실제로 그려진 이름 중 가장 넓은 것 (글꼴·굵기·자간·장평이 다 반영된 실제 폭).
@@ -787,6 +820,16 @@
       if (w !== nameCol) { nameCol = w; root.style.setProperty('--moko-ncol', nameCol + 'px'); }
       else if (!root.style.getPropertyValue('--moko-ncol')) root.style.setProperty('--moko-ncol', nameCol + 'px');
     }
+  }
+  /* 그릴 수 있는 목록: 항목 안이 문단 하나(또는 글자)뿐이고 안에 또 목록이 없을 때 */
+  function listOK(l) {
+    var items = Array.prototype.filter.call(l.children, function (c) { return c.tagName === 'LI'; });
+    if (!items.length || items.length !== l.children.length) return false;
+    return items.every(function (it) {
+      var kids = Array.prototype.slice.call(it.children);
+      if (kids.length === 1 && kids[0].tagName === 'P') return simpleP(kids[0]);
+      return kids.every(function (k) { return OK_TAGS[k.tagName]; }) && simpleP(it);
+    });
   }
   function isUserMd(md) { var a = md.parentElement && md.parentElement.closest('.items-end'); return !!(a && a.closest('.chat-viewer-scrollbar-autohide')); }
   function meName() { var m = rm().me[0]; return m ? dispName(m) : '나'; }
