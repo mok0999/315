@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         케이브덕·크랙·엘린 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.5
+// @version      1.6
 // @description  (PC) 케이브덕·크랙·엘린에서 글을 긁으면 [발췌] 버튼이 떠요. 머리말 아이콘으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·입력창을 꾸밀 수 있어요. 티팟 확프와는 따로 움직여요.
 // @match        https://caveduck.io/*
 // @match        https://*.caveduck.io/*
@@ -60,7 +60,7 @@
       root: function () { return document.querySelector('.space-y-3.py-4.font-pretendard'); },
       /* 방마다 두 가지 모양: .space-y-4 > .space-y-6 > p  또는  .space-y-4 > div.my-3 > p */
       mds: function (root) { return Array.prototype.map.call(root.querySelectorAll('.rounded-lg .space-y-4'), function (e) { var c = e.children.length === 1 && e.firstElementChild.classList.contains('space-y-6') ? e.firstElementChild : null; return c || e; }); },
-      paras: function (md) { return Array.prototype.map.call(md.children, function (c) { return c.tagName === 'DIV' && c.children.length === 1 && c.firstElementChild.tagName === 'P' && !c.classList.contains('moko-r') ? c.firstElementChild : c; }); },
+      paras: function (md) { return Array.prototype.map.call(md.children, function (c) { return c.tagName === 'DIV' && c.children.length === 1 && /^(P|UL|OL)$/.test(c.firstElementChild.tagName) && !c.classList.contains('moko-r') ? c.firstElementChild : c; }); },
       isPara: function (p) { return p.tagName === 'P'; },
       paraCss: '.space-y-3.py-4.font-pretendard .space-y-4 p',
       noMessenger: true,   /* 내 메시지를 가려낼 수 없어서 메신저 모드는 숨김 */
@@ -98,7 +98,7 @@
     if (!rng.intersectsNode(root)) return null;
     var list = Array.prototype.filter.call(root.querySelectorAll('.moko-r'), function (r) { return rng.intersectsNode(r); });
     if (!list.length) return null;
-    var out = [];
+    var out = [], prevLi = null;
     list.forEach(function (row) {
       var body = row.querySelector('.moko-bub,.moko-qd,.moko-plain,.moko-sd,.moko-narr');
       if (!body) return;
@@ -111,7 +111,11 @@
       var t = frag.textContent.replace(/\u00A0/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').trim();
       if (!t) return;
       var name = row.getAttribute('data-name');
-      out.push(name ? name + '｜' + t : t);
+      /* 같은 목록의 항목끼리는 한 줄씩만 띄워 한 덩어리로 */
+      var isLi = row.hasAttribute('data-li');
+      if (isLi && prevLi && prevLi === row.__src && out.length) out[out.length - 1] += '\n' + t;
+      else out.push(name ? name + '｜' + t : t);
+      prevLi = isLi ? row.__src : null;
     });
     return out.length ? out.join('\n\n') : null;
   }
@@ -851,6 +855,33 @@
       var G = num(skinCfg.rowGap, 14, 0, 80);
       paraList(md).forEach(function (p) {
         if (p.classList.contains('moko-r')) return;
+        /* 목록(- 항목 · 1. 항목): 항목마다 지문 한 줄로 그린다. 안 그리면 원래 목록이 말풍선에 딱 붙어 남고 색도 따로 논다 */
+        if ((p.tagName === 'UL' || p.tagName === 'OL') && listOK(p)) {
+          var items = Array.prototype.filter.call(p.children, function (c) { return c.tagName === 'LI'; });
+          var rl = p.__mrows || (p.__mrows = []), anchor = p, start = parseInt(p.getAttribute('start'), 10) || 1;
+          items.forEach(function (it, i) {
+            var src = it.querySelector(':scope > p') || it;
+            var mark = p.tagName === 'OL' ? (start + i) + '. ' : '- ';
+            var sig = renderVer + '|li|' + mark + src.innerHTML;
+            var row = rl[i];
+            if (!row || row.parentNode !== p.parentNode || anchor.nextSibling !== row) {
+              if (row && row.parentNode) row.parentNode.removeChild(row);
+              row = document.createElement('div'); row.__src = p; rl[i] = row;
+              p.parentNode.insertBefore(row, anchor.nextSibling);
+            }
+            if (row.__sig !== sig) {
+              row.__sig = sig; row.className = 'moko-r'; row.removeAttribute('data-name'); row.setAttribute('data-li', '');
+              row.innerHTML = rowHTML({ name: '', html: gs(esc(mark) + paraHTML(src, false, '')) }, false);
+            }
+            var mt = i ? 4 : (!prevKind ? 0 : prevKind === 'line' ? G : 16);
+            if (row.style.marginTop !== mt + 'px') row.style.marginTop = mt + 'px';
+            anchor = row;
+          });
+          rl.splice(items.length).forEach(function (r) { if (r.parentNode) r.parentNode.removeChild(r); });
+          if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
+          prev = ''; prevKind = 'narr';
+          return;
+        }
         if (!SITE.isPara(p) || !simpleP(p) || !(p.textContent || '').trim()) { prev = ''; prevKind = ''; return; }
         /* 한 문단 안에 빈 줄(<br><br>)로 대사와 지문이 같이 들어오는 곳(케이브덕)은 빈 줄마다 따로 나눠 그린다 */
         var parts = splitPara(p), list = p.__mrows, anchor = p;
@@ -947,6 +978,16 @@
     if (!parts.length) parts = [p];
     p.__mparts = { html: p.innerHTML, parts: parts };
     return parts;
+  }
+  /* 그릴 수 있는 목록: 항목 안이 문단 하나(또는 글자)뿐이고 안에 또 목록이 없을 때 */
+  function listOK(l) {
+    var items = Array.prototype.filter.call(l.children, function (c) { return c.tagName === 'LI'; });
+    if (!items.length || items.length !== l.children.length) return false;
+    return items.every(function (it) {
+      var kids = Array.prototype.slice.call(it.children);
+      if (kids.length === 1 && kids[0].tagName === 'P') return simpleP(kids[0]);
+      return kids.every(function (k) { return OK_TAGS[k.tagName]; }) && simpleP(it);
+    });
   }
   function isUserMd(md) { try { return !!SITE.isUser(md); } catch (_) { return false; } }
   function meName() { var m = rm().me[0]; return m ? dispName(m) : '나'; }
