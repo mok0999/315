@@ -5392,7 +5392,8 @@ exportHTML=function(){
     if(__htmlChat) ['width','min-width','max-width','height','min-height','max-height','flex'].forEach(p=>__htmlChat.style.removeProperty(p));
   }
   const __htmlStretchDesktopFlowCss='@media(min-width:701px){'
-    +'.n-bubble,.m-bubble{width:auto!important;min-width:0!important;box-sizing:border-box!important;}'
+    /* 로그 모드(.n-plain)·대본 대사도 미리보기 폭(px)이 박혀 있어 같이 풀어야 스킨 너비를 따라간다 */
+    +'.n-bubble,.m-bubble,.n-plain,.script-dialogue{width:auto!important;min-width:0!important;box-sizing:border-box!important;}'
     +'.glyph-scale{display:block!important;width:auto!important;max-width:100%!important;min-width:0!important;margin-right:0!important;}'
     +'}';
   const __htmlFixedAdaptiveGlyphCss='@container (max-width: '+Math.max(1,__htmlFitW-1)+'px){.glyph-scale{display:block!important;width:auto!important;max-width:100%!important;min-width:0!important;margin-right:0!important;}}'
@@ -17565,7 +17566,8 @@ function buildEmbedHTML(){
      말풍선 자체는 100%로 강제하지 않는다: 일반 말풍선은 원래 shrink-to-fit/max-width 규칙,
      메신저는 기존 max-width:78% 및 꼬리 여백 계산을 그대로 살린다. */
   const stretchDesktopFlowCss='@media(min-width:701px){'
-    +rootSel+' .n-bubble,'+rootSel+' .m-bubble{width:auto!important;min-width:0!important;box-sizing:border-box!important;}\n'
+    /* 로그 모드(.n-plain)·대본 대사도 미리보기 폭(px)이 박혀 있어 같이 풀어야 스킨 너비를 따라간다 */
+    +rootSel+' .n-bubble,'+rootSel+' .m-bubble,'+rootSel+' .n-plain,'+rootSel+' .script-dialogue{width:auto!important;min-width:0!important;box-sizing:border-box!important;}\n'
     +rootSel+' .glyph-scale{display:block!important;width:auto!important;max-width:100%!important;min-width:0!important;margin-right:0!important;}\n'
     +'}\n';
   /* fixed는 원본 폭일 때 장평 계산값을 그대로 보존하고, 실제 컨테이너가 원본보다 좁아질 때만
