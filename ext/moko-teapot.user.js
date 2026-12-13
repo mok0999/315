@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.24
+// @version      1.25
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -315,7 +315,7 @@
     quote: false, mode: 'normal', btheme: 'default', tail: true, shape: 'circle',
     bubble: '#F2F2F3', text: '#424448', narr: '#727272', cardLine: '#E6E6E6',
     parenOn: false, paren: '#8A8F98', dqOn: false, dq: '#5B7FA8',
-    typoOn: false, fs: 16, lh: 1.7, ls: 0, radius: 14, bpy: 9, bpx: 13, nameSize: 13, indent: false,
+    typoOn: false, fs: 16, lh: 1.7, ls: 0, fw: '', radius: 14, bpy: 9, bpx: 13, nameSize: 13, indent: false,
     names: {}
   };
   function fill(c) {
@@ -458,6 +458,9 @@
     var stack = [fam, ja, zh].filter(Boolean).join(',');
     if (stack) css += 'body,body *:not(svg):not(svg *):not(i):not([class*="icon"]):not(code):not(pre){font-family:' + stack + ',sans-serif!important}';
     /* 발췌기 모양으로 그린 줄은 글자마다 나눠 두었으니 정확히 맞춘다 */
+    /* 글자 굵기: 사이트 글은 보통 500(조금 굵게)이고 발췌기는 400. 굵게 표시한 부분(<b>·<strong>)은 그대로 굵게 */
+    var fw = ({ 300: 1, 400: 1, 500: 1, 600: 1 })[skinCfg.fw] ? skinCfg.fw : '';
+    if (fw) css += '.moko-r,' + '.chat-viewer-scrollbar-autohide div[class*="chat-md-image"] p' + '{font-weight:' + fw + '!important}';
     if (ja) css += '.moko-r .moko-ja{font-family:' + ja + ',sans-serif!important}';
     if (zh) css += '.moko-r .moko-zh{font-family:' + zh + ',sans-serif!important}';
     if (skinCfg.typoOn) {
@@ -1391,6 +1394,7 @@
       + '<div class="sec" data-s="font">'
       + acc('fontf', '글꼴', lbl('본문') + '<select id="font">' + fontOpts(FONTS) + '</select>'
           + '<input id="custom" type="text" placeholder="예) 나눔스퀘어, KoPub돋움체" style="margin-top:6px;display:none">'
+          + lbl('글자 굵기') + '<select id="fw"><option value="">티팟 기본</option><option value="300">얇게 (300)</option><option value="400">보통 (400) · 발췌기</option><option value="500">조금 굵게 (500)</option><option value="600">굵게 (600)</option></select>'
           + lbl('일본어 글씨체') + '<select id="fontJa">' + fontOpts(FONTS_JA) + '</select>'
           + lbl('중국어 글씨체') + '<select id="fontZh">' + fontOpts(FONTS_ZH) + '</select>')
       + acc('typo', '크기 · 간격', range('fs', '글자 크기', 12, 24, 0.5) + range('lh', '줄 간격', 1.2, 2.4, 0.05) + range('ls', '자간', -2, 3, 0.1) + range('ws', '장평', 70, 130, 1) + range('nameSize', '이름 크기', 10, 20, 0.5) + range('rowGap', '지문과 말풍선 사이', 0, 60, 1)
@@ -1579,8 +1583,10 @@
     $('font').addEventListener('change', function (e) {
       /* 프리텐다드를 고르면 발췌기 기본 간격(자간 -0.5px · 줄 간격 1.55)도 같이. 크기·간격을 직접 만졌으면 그대로 둔다 */
       if (e.target.value === 'pretendard' && !skinCfg.typoOn) { skinCfg.typoOn = true; skinCfg.fs = 16; skinCfg.lh = 1.55; skinCfg.ls = -0.5; }
+      if (e.target.value === 'pretendard' && !skinCfg.fw) skinCfg.fw = '400';   /* 발췌기 굵기 */
       set('font', e.target.value, 'font');
     });
+    $('fw').addEventListener('change', function (e) { set('fw', e.target.value, 'font'); });
     $('fontJa').addEventListener('change', function (e) { set('fontJa', e.target.value, 'font'); });
     $('fontZh').addEventListener('change', function (e) { set('fontZh', e.target.value, 'font'); });
     $('custom').addEventListener('input', function (e) { skinCfg.custom = e.target.value; skinSave(); applyFont(); });
@@ -1779,7 +1785,7 @@
     /* 멤버 */
     syncMembers(true);
     /* 글꼴 */
-    $('font').value = C.font || ''; $('fontJa').value = C.fontJa || ''; $('fontZh').value = C.fontZh || '';
+    $('font').value = C.font || ''; $('fw').value = C.fw || ''; $('fontJa').value = C.fontJa || ''; $('fontZh').value = C.fontZh || '';
     var fo = FONTS.find(function (f) { return f.id === (C.font || ''); });
     $('fontfS').textContent = C.font === 'custom' ? (C.custom || '직접 입력') : (fo ? fo.name : '');
     $('custom').style.display = C.font === 'custom' ? 'block' : 'none';
