@@ -19710,6 +19710,110 @@ window.exportBackgroundVideo=async function(opt){
   }
 };
 
+/* ---------- 움짤(GIF)로 저장 ----------
+   영상 녹화(MediaRecorder)와 달리 실제 시간으로 재생하지 않는다.
+   녹화용 영상을 프레임 간격마다 직접 넘겨(seek) 한 장씩 그리고, gifenc 로 GIF 를 만든다.
+   - 크기·초당 장수는 GIF 용량에 맞춰 작게 (320/480/640px · 10/12/15장)
+   - 프레임마다 256색 팔레트를 따로 뽑아 색이 덜 깨지게
+   - 반복 재생(무한) · 소리 없음 */
+let gifLib=null;
+async function loadGifLib(){
+  if(gifLib) return gifLib;
+  gifLib=await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js');
+  return gifLib;
+}
+const GIF_PRESETS={ light:{w:320,fps:10}, normal:{w:480,fps:12}, sharp:{w:640,fps:15} };
+window.exportBackgroundGIF=async function(opt){
+  if(busy) return;
+  const s=ST();
+  if(!s||!s.messages||!s.messages.length){ alert('먼저 메시지를 추가해 주세요.'); return; }
+  if(!videoActive()){ alert('먼저 「영상 배경」에 영상을 넣고 토글을 켜 주세요.'); return; }
+  const v=V();
+  const pre=GIF_PRESETS[opt&&opt.preset]||GIF_PRESETS.normal;
+  const canvas=$('canvas');
+  const cw=Math.max(1,Math.round(canvas.offsetWidth||440));
+  const ch=Math.max(1,Math.round(canvas.offsetHeight||440));
+  /* 가로를 프리셋 폭에 맞추되, 아주 긴 화면은 세로 1600px 안으로 */
+  const S=Math.min(pre.w/cw,1600/ch);
+  const W=Math.max(2,Math.round(cw*S)), H=Math.max(2,Math.round(ch*S));
+  const fps=pre.fps;
+  busy=true; cancelled=false;
+  window.__bgVideoExportRunning=true; window.applyBackgroundVideoLayer();
+  let overlay=null, vid=null;
+  try{
+    prog(true,'움짤 만드는 중','GIF 도구를 불러오는 중이에요',1);
+    const lib=await loadGifLib();
+    prog(true,'움짤 만드는 중','대화 층을 뜨는 중이에요',3);
+    overlay=await grabOverlay(S);
+    if(!overlay) throw new Error('overlay capture failed');
+    if(cancelled) throw new Error('cancelled');
+
+    vid=document.createElement('video');
+    vid.muted=true; vid.playsInline=true; vid.preload='auto'; vid.setAttribute('playsinline','');
+    vid.src=v.src;
+    await new Promise((res,rej)=>{
+      if(vid.readyState>=2){ res(); return; }
+      const t=setTimeout(()=>rej(new Error('video load timeout')),20000);
+      vid.addEventListener('loadeddata',()=>{ clearTimeout(t); res(); },{once:true});
+      vid.addEventListener('error',()=>{ clearTimeout(t); rej(new Error('video load failed')); },{once:true});
+      try{ vid.load(); }catch(_){}
+    });
+    const rate=Math.max(.25,Math.min(3,Number(v.speed)||1));
+    const rawDur=Number(vid.duration);
+    if(!(Number.isFinite(rawDur)&&rawDur>0)) throw new Error('video duration unknown');
+    let dur=rawDur/rate;                     /* 결과 GIF 길이(초) */
+    const MAXS=20;
+    if(dur>MAXS){
+      if(!confirm('영상이 '+Math.round(dur)+'초예요. 움짤은 앞 '+MAXS+'초만 만들게요. 계속할까요?')) throw new Error('cancelled');
+      dur=MAXS;
+    }
+    const n=Math.max(1,Math.round(dur*fps));
+    const delay=Math.round(1000/fps);
+
+    const out=document.createElement('canvas'); out.width=W; out.height=H;
+    const ctx=out.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
+    const gif=lib.GIFEncoder();
+    const seek=t=>new Promise(res=>{
+      const done=()=>{ clearTimeout(to); vid.removeEventListener('seeked',done); res(); };
+      const to=setTimeout(done,3000);
+      vid.addEventListener('seeked',done);
+      vid.currentTime=Math.min(Math.max(0,t),Math.max(0,rawDur-0.001));
+    });
+    for(let i=0;i<n;i++){
+      if(cancelled) throw new Error('cancelled');
+      await seek((i/fps)*rate);
+      ctx.clearRect(0,0,W,H);
+      paintBackdrop(ctx,W,H);
+      paintVideo(ctx,vid,W,H,S);
+      try{ ctx.drawImage(overlay,0,0,W,H); }catch(_){}
+      const data=ctx.getImageData(0,0,W,H).data;
+      const palette=lib.quantize(data,256,{format:'rgb565'});
+      const index=lib.applyPalette(data,palette,'rgb565');
+      gif.writeFrame(index,W,H,{palette,delay,repeat:0});
+      prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
+      if(i%3===2) await new Promise(r=>setTimeout(r,0));   /* 화면 멈춤 방지 */
+    }
+    gif.finish();
+    const blob=new Blob([gif.bytes()],{type:'image/gif'});
+    const fname=safeFilename((s.export&&s.export.filename)||'chat-발췌')+'.gif';
+    const mb=blob.size/1048576;
+    window.__saveBlobAs(blob,fname,()=>{ const a=document.createElement('a'); a.download=fname; a.href=URL.createObjectURL(blob); a.click(); });
+    T('움짤 저장 완료 — '+W+'×'+H+' · '+n+'장 · '+mb.toFixed(1)+'MB'+(mb>15?' (트위터 움짤 한도 15MB 넘어요 — 더 가볍게로 다시 저장해 주세요)':''),{duration:6000});
+  }catch(err){
+    const d=String(err&&err.message||err);
+    if(/cancelled/.test(d)) T('움짤 저장을 그만뒀어요');
+    else if(/gifenc|import|Failed to fetch|dynamically imported/i.test(d)) alert('GIF 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+    else alert('움짤을 만들지 못했어요.\n('+d+')');
+  }finally{
+    try{ if(vid){ vid.removeAttribute('src'); vid.load(); } }catch(_){}
+    try{ if(overlay&&overlay.close) overlay.close(); }catch(_){}
+    prog(false);
+    busy=false; window.__bgVideoExportRunning=false;
+    try{ renderPreview(); }catch(_){}
+  }
+};
+
 /* ---------- 설정 패널에 버튼 달기 ---------- */
 function installButton(){
   const host=document.querySelector('#bgvPanel .acc-inner');
@@ -19721,6 +19825,8 @@ function installButton(){
     +'<option value="1.5">1.5×</option><option value="2" selected>2×</option><option value="3">3×</option></select>'
     +'<select id="bgvExportFps" title="초당 프레임"><option value="24">24fps</option>'
     +'<option value="30" selected>30fps</option><option value="60">60fps</option></select>'
+    +'<button class="btn sm" id="bgvGifBtn" type="button" title="소리 없는 반복 움짤">🎞️ 움짤(GIF)</button>'
+    +'<select id="bgvGifPreset" title="움짤 크기"><option value="light">가볍게 320px</option><option value="normal" selected>보통 480px</option><option value="sharp">선명 640px</option></select>'
     +'<button class="btn sm" id="bgvDiagBtn" type="button" title="마지막 저장의 진단 정보">🩺</button>'
     +'<button class="btn sm" id="bgvPreviewSoundBtn" type="button" title="미리보기 음소거" aria-label="미리보기 음소거">🔇</button>';
   host.appendChild(row);
@@ -19731,6 +19837,7 @@ function installButton(){
   window.applyBackgroundVideoLayer();
   const diagBtn=$('bgvDiagBtn');
   if(diagBtn) diagBtn.onclick=()=>{ try{ window.showVideoExportReport(); }catch(_){} };
+  $('bgvGifBtn').onclick=()=>window.exportBackgroundGIF({preset:$('bgvGifPreset').value});
   $('bgvExportBtn').onclick=()=>window.exportBackgroundVideo({
     scale:Number($('bgvExportScale').value)||2,
     fps:Number($('bgvExportFps').value)||30
@@ -19782,6 +19889,11 @@ setTimeout(installButton,600);
     const first=menu.querySelector('.msm-item');
     if(first&&first.nextSibling) menu.insertBefore(b,first.nextSibling);
     else menu.appendChild(b);
+    const g=document.createElement('button');
+    g.type='button'; g.className='msm-item'; g.dataset.mokoVid='1';
+    g.innerHTML='🎞️ 움짤(GIF)로 저장<small>소리 없이 반복 · 480px</small>';
+    g.onclick=()=>{ menu.hidden=true; window.exportBackgroundGIF({preset:'normal'}); };
+    b.after(g);
   }
   /* 모바일 시트 */
   const prevOpen=window.openMobileSaveActions;
