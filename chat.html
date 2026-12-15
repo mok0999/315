@@ -18618,9 +18618,11 @@ function pickMime(){
   const webm=sound
     ?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']
     :['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-  const mp4=sound
-    ?['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4']
-    :['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4'];
+  /* 녹화에는 소리 설정과 상관없이 오디오 트랙이 붙을 수 있다(영상 배경 소리).
+     MP4에 오디오 코덱을 적지 않으면 크롬이 Opus 를 넣는데, 트위터·인스타는 MP4 속 Opus 를 거부한다.
+     그래서 MP4는 항상 AAC(mp4a.40.2)를 먼저 고른다. */
+  const mp4=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc3,mp4a.40.2',
+    'video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4'];
   const list=mp4.concat(webm);
   for(const m of list){ try{ if(MediaRecorder.isTypeSupported(m)) return m; }catch(_){} }
   return '';   /* 아무것도 못 고르면 브라우저가 알아서 정하게 둔다 */
