@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.26
+// @version      1.27
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -357,7 +357,14 @@
     jsave(SKIN_KEY, globalCfg);
   }
   function bgKey() { return roomOwn() ? 'bg:' + curRoom : 'bg'; }
-  var avatars = jload(AV_KEY);   /* { 이름: dataURL } */
+  /* 인장은 채팅방마다 따로: { __rooms: { 방: { 이름: dataURL | null } }, (예전 공용) 이름: dataURL }
+     방에 없으면 예전 공용 인장을 보여 주고, 방에서 바꾸거나 빼면 그 방에만 적용된다 (null = 이 방에선 없음). */
+  var avStore = jload(AV_KEY);
+  function avRoom() { var r = roomId() || '_'; if (!avStore.__rooms || typeof avStore.__rooms !== 'object') avStore.__rooms = {}; return avStore.__rooms[r] || (avStore.__rooms[r] = {}); }
+  function avGet(n) { var r = avRoom(); if (Object.prototype.hasOwnProperty.call(r, n)) return r[n] || null; return n !== '__rooms' && typeof avStore[n] === 'string' ? avStore[n] : null; }
+  function avSet(n, url) { avRoom()[n] = url; }
+  function avDel(n) { var r = avRoom(); if (n !== '__rooms' && typeof avStore[n] === 'string') r[n] = null; else delete r[n]; }
+  function saveAv() { return jsave(AV_KEY, avStore); }
   var HEX = /^#[0-9a-f]{6}$/i;
   function hex(v, d) { return HEX.test(v || '') ? v : d; }
   function num(v, d, lo, hi) { v = Number(v); if (!isFinite(v)) v = d; return Math.max(lo, Math.min(hi, v)); }
@@ -591,8 +598,11 @@
     if (Object.keys(o).length) skinCfg.names[n] = o; else delete skinCfg.names[n];
     skinSave();
   }
-  function dispName(n) { return n; }
+  /* 표시 이름: 멤버 수정에서 바꾼 이름(dn). 화면·발췌·발췌기로 보낼 때 모두 이 이름 */
+  function dispName(n) { var d = String(mem(n).dn || '').trim(); return d || n; }
   /* 별명: '이름｜대사'의 이름이 별명 중 하나면 그 멤버로 본다 (대소문자·앞뒤 띄어쓰기 무시) */
+  /* 멤버 목록 이름 아래 작은 글: 이름을 바꿨으면 원래 이름 · 별명들 */
+  function memSub(n) { var a = aliasList(n); if (dispName(n) !== n) a.unshift('원래 ' + n); return a.join(' · '); }
   function aliasList(n) { return String(mem(n).aliases || '').split(/[,，、]/).map(function (x) { return x.trim(); }).filter(Boolean); }
   function resolveName(raw) {
     if (!raw) return raw;
@@ -625,7 +635,7 @@
     if (changed) jsave(SKIN_KEY, globalCfg);
   })();
   function avatarHTML(n) {
-    var a = avatars[n];
+    var a = avGet(n);
     if (a) return '<span class="moko-av" style="background-image:url(' + esc(a) + ')"></span>';
     return '<span class="moko-av" style="background-color:' + (nameColor(n) || '#C7C7CC') + '">' + esc(initial(dispName(n))) + '</span>';
   }
@@ -995,7 +1005,7 @@
         bubble: hex(C.bubble, DEF.bubble), text: hex(C.text, DEF.text), narr: hex(C.narr, DEF.narr), myBubble: hex(C.myBubble, DEF.myBubble), myText: hex(C.myText, DEF.myText),
         paren: hex(C.paren, DEF.paren), dq: hex(C.dq, DEF.dq), cardLine: hex(C.cardLine, DEF.cardLine), parenOn: !!C.parenOn, dqOn: !!C.dqOn,
         bg: { blur: num(C.bgBlur, 0, 0, 30), ovOn: !!C.ovOn, ovType: C.ovType === 'solid' ? 'solid' : 'grad', ovColor: hex(C.ovColor, '#000000'), ovOp: num(C.ovOp, 60, 0, 100), ovAngle: num(C.ovAngle, 180, 0, 360), mode: bm, color: C.bgColor, g1: hex(C.g1, DEF.g1), g2: hex(C.g2, DEF.g2), angle: num(C.gAngle, 160, 0, 360), src: src, op: num(C.op, 30, 0, 100) },
-        members: speakers().map(function (n) { var m = mem(n); return { name: n, alias: aliasList(n).join(', '), image: avatars[n] || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', qc: m.qc || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
+        members: speakers().map(function (n) { var m = mem(n); return { name: dispName(n), alias: aliasList(n).join(', '), image: avGet(n) || null, color: nameColor(n) || '', bubble: m.bubble || '', text: m.btext || '', paren: m.paren || '', qc: m.qc || '', hl: m.hl || '', me: isMe(n) }; }).concat(rm().me.length || C.mode !== 'messenger' ? [] : [{ name: '나', me: true }])
       };
     });
   }
@@ -1022,7 +1032,7 @@
       return Promise.all(keys.map(function (k) { return idbGet(k).then(function (b) { return b ? blobToData(b) : ''; }); })).then(function (vals) {
         var bgs = {}; keys.forEach(function (k, i) { if (vals[i]) bgs[k] = vals[i]; });
         var g = JSON.parse(JSON.stringify(globalCfg)); delete g.ui;
-        return { app: 'moko-teapot', v: 1, at: Date.now(), global: g, rooms: rooms, avatars: avatars, roomMembers: rmem, bg: bgs };
+        return { app: 'moko-teapot', v: 1, at: Date.now(), global: g, rooms: rooms, avatars: avStore, roomMembers: rmem, bg: bgs };
       });
     });
   }
@@ -1031,7 +1041,7 @@
     var g = fill(Object.assign({}, d.global || {})); g.ui = ui; g.__v15 = 1; if (!g.names || typeof g.names !== 'object') g.names = {};
     var nr = d.rooms && typeof d.rooms === 'object' ? d.rooms : {}, na = d.avatars && typeof d.avatars === 'object' ? d.avatars : {};
     if (!jsave(SKIN_KEY, g) || !jsave(ROOMS_KEY, nr) || !jsave(AV_KEY, na)) return Promise.reject();
-    globalCfg = g; rooms = nr; avatars = na;
+    globalCfg = g; rooms = nr; avStore = na;
     rmem = d.roomMembers && typeof d.roomMembers === 'object' ? d.roomMembers : {}; jsave(RMEM_KEY, rmem);
     return idbKeys().then(function (keys) {
       return Promise.all(keys.filter(function (k) { return /^bg(:|$)/.test(String(k)); }).map(function (k) { return idbPut(k, null); }));
@@ -1577,14 +1587,14 @@
       var t = e.target.closest('[data-act]'); if (!t) return;
       var n = t.closest('.mem').getAttribute('data-n'), act = t.getAttribute('data-act');
       if (act === 'av') { avFor = n; $('avfile').click(); return; }
-      if (act === 'avdel') { delete avatars[n]; jsave(AV_KEY, avatars); rerender(); syncPane(); return; }
+      if (act === 'avdel') { avDel(n); saveAv(); rerender(); syncPane(); return; }
       if (act === 'me') { rmToggle('me', n, !isMe(n)); rerender(); syncPane(); return; }
       if (act === 'edit') {
         memOpen = memOpen === n ? '' : n;
         $('sps').querySelectorAll('.mem').forEach(function (b) { var on = b.getAttribute('data-n') === memOpen; b.classList.toggle('open', on); b.querySelector('[data-act=edit]').classList.toggle('on', on); });
         return;
       }
-      if (act === 'del') { if (!confirm(n + ' 멤버를 이 채팅방 목록에서 뺄까요? (인장·색·별명은 지워져요)')) return; rmToggle('added', n, false); rmToggle('me', n, false); delete skinCfg.names[n]; delete avatars[n]; skinSave(); jsave(AV_KEY, avatars); memOpen = ''; rerender(); syncPane(); return; }
+      if (act === 'del') { if (!confirm(n + ' 멤버를 이 채팅방 목록에서 뺄까요? (인장·색·별명은 지워져요)')) return; rmToggle('added', n, false); rmToggle('me', n, false); delete skinCfg.names[n]; avDel(n); skinSave(); saveAv(); memOpen = ''; rerender(); syncPane(); return; }
       if (act === 'reset') { delete skinCfg.names[n]; skinSave(); rerender(); syncMembers(true); return; }
     });
     $('sps').addEventListener('input', function (e) {
@@ -1599,10 +1609,14 @@
         var patch = {}; patch[k] = t.value.toUpperCase(); memSet(n, patch);
         if (k === 'hl') { var ho = box.querySelector('input[data-k="hlOn"]'); if (ho) ho.checked = true; }
         var v = box.querySelector('[data-v="' + k + '"]'); if (v) v.textContent = t.value.toUpperCase();
-        if (k === 'color') { box.querySelector('.nm b').style.color = t.value; var av = box.querySelector('.av'); if (av && !avatars[n]) av.style.backgroundColor = t.value; }
+        if (k === 'color') { box.querySelector('.nm b').style.color = t.value; var av = box.querySelector('.av'); if (av && !avGet(n)) av.style.backgroundColor = t.value; }
       } else if (k === 'aliases') {
         memSet(n, { aliases: t.value.slice(0, 200) });
-        var o = box.querySelector('.nm small'); if (o) o.textContent = aliasList(n).join(' · ');
+        var o = box.querySelector('.nm small'); if (o) o.textContent = memSub(n);
+      } else if (k === 'dn') {
+        memSet(n, { dn: t.value.replace(/[｜|]/g, '').slice(0, 24) });
+        var b0 = box.querySelector('.nm b'); if (b0) b0.textContent = dispName(n);
+        var o2 = box.querySelector('.nm small'); if (o2) o2.textContent = memSub(n);
       }
       rerender();
     });
@@ -1617,8 +1631,9 @@
       var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !avFor) return;
       var n = avFor; avFor = '';
       openCrop(f, function (url) {
-        avatars[n] = url;
-        if (!jsave(AV_KEY, avatars)) { delete avatars[n]; alert('저장 공간이 부족해요. 다른 인장을 빼고 다시 넣어 주세요.'); return; }
+        var old = avRoom()[n], had = Object.prototype.hasOwnProperty.call(avRoom(), n);
+        avSet(n, url);
+        if (!saveAv()) { if (had) avRoom()[n] = old; else delete avRoom()[n]; alert('저장 공간이 부족해요. 다른 인장을 빼고 다시 넣어 주세요.'); return; }
         rerender(); syncPane();
       });
     });
@@ -1743,21 +1758,23 @@
     if (!sp.length) { host.innerHTML = '<div class="empty">이 채팅에서 찾은 이름이 아직 없어요.</div>'; return; }
     var baseB = hex(C.bubble, DEF.bubble), baseT = hex(C.text, DEF.text);
     host.innerHTML = sp.map(function (n) {
-      var m = mem(n), a = avatars[n], col = nameColor(n), cv = col || baseT, nick = aliasList(n).join(' · ');
+      var m = mem(n), a = avGet(n), col = nameColor(n), cv = col || baseT, nick = memSub(n);
       var open = memOpen === n;
       return '<div class="mem' + (open ? ' open' : '') + (isMe(n) ? ' me' : '') + '" data-n="' + esc(n) + '">'
         + '<div class="sp"><div class="av" data-act="av" title="인장 넣기" style="border-radius:' + avr + ';' + (a ? 'background-image:url(' + esc(a) + ')' : 'background-color:' + (col || '#C7C7CC')) + '">' + (a ? '' : esc(initial(dispName(n)))) + '</div>'
-        + '<span class="nm"><b style="color:' + cv + '">' + esc(n) + '</b><small>' + esc(nick) + '</small></span>'
+        + '<span class="nm"><b style="color:' + cv + '">' + esc(dispName(n)) + '</b><small>' + esc(nick) + '</small></span>'
         + '<button type="button" class="ic me-ic' + (isMe(n) ? ' on' : '') + '" data-act="me" title="페르소나(나)로 설정">' + ICON.me + '</button>'
         + '<button type="button" class="ic' + (open ? ' on' : '') + '" data-act="edit" title="수정">' + ICON.edit + '</button></div>'
         + '<div class="med"><div class="acc-in"><div class="med-pad">'
-        + '<div class="lb" style="margin-top:4px">별명 <span style="font-weight:500;color:#9A9CA3">(쉼표로 여러 개)</span></div><input type="text" data-k="aliases" maxlength="200" placeholder="예: 허니번, Honeybun, 허니" value="' + esc(String(m.aliases || '')) + '">'
-        + '<div class="hint" style="margin-top:4px">별명｜"대사" 로 나온 줄도 이 멤버로 알아봐요. 이름은 ' + esc(n) + ' 그대로 보여요.</div>'
+        + '<div class="lb" style="margin-top:4px">보일 이름</div><input type="text" data-k="dn" maxlength="24" placeholder="' + esc(n) + '" value="' + esc(String(m.dn || '')) + '">'
+        + '<div class="hint" style="margin-top:4px">비워 두면 ' + esc(n) + ' 그대로. 바꾸면 말풍선·발췌·발췌기 모두 이 이름으로 나와요.</div>'
+        + '<div class="lb">별명 <span style="font-weight:500;color:#9A9CA3">(쉼표로 여러 개)</span></div><input type="text" data-k="aliases" maxlength="200" placeholder="예: 허니번, Honeybun, 허니" value="' + esc(String(m.aliases || '')) + '">'
+        + '<div class="hint" style="margin-top:4px">별명｜"대사" 로 나온 줄도 이 멤버로 알아봐요.</div>'
         + '<div class="lb">색</div><div class="chips">' + mchip('color', '이름') + mchip('bubble', '말풍선') + mchip('btext', '대사 글자') + mchip('paren', '( ) 안') + mchip('qc', '인용구 선') + '</div>'
         + '<div class="lb">이름 형광펜</div><div class="pair"><input type="checkbox" class="sw" data-k="hlOn"' + (m.hl ? ' checked' : '') + '>' + mchip('hl', '형광펜 색') + '</div>'
         + '<div class="row" style="margin-top:10px"><button type="button" class="btn grow" data-act="av">인장 ' + (a ? '바꾸기' : '넣기') + '</button>' + (a ? '<button type="button" class="btn" data-act="avdel">인장 빼기</button>' : '')
         + '</div>'
-        + '<div class="row" style="margin-top:6px"><button type="button" class="btn ghost grow" data-act="reset">색·별명 기본으로</button><button type="button" class="btn ghost" data-act="del" style="color:#D2453B">멤버 지우기</button></div>'
+        + '<div class="row" style="margin-top:6px"><button type="button" class="btn ghost grow" data-act="reset">색·이름·별명 기본으로</button><button type="button" class="btn ghost" data-act="del" style="color:#D2453B">멤버 지우기</button></div>'
         + '</div></div></div></div>';
     }).join('');
     host.querySelectorAll('.mem').forEach(function (box) {

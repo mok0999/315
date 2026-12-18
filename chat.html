@@ -30058,6 +30058,12 @@ function applyTeapotLook(L){
 window.addEventListener('message',function(e){
   if(!TEAPOT_ORIGIN.test(e.origin)||!e.data||e.data.type!=='moko-send')return;
   quiet=true; auto=true;
+  /* 발췌할 때마다 새로 시작: 이전에 넣은 블럭·멤버·작성창을 비운다 (확장 프로그램 안 발췌기 전용 저장 공간) */
+  try{
+    state.messages=[]; state.members=[]; state.meId='';
+    var ed0=document.getElementById('msgContent'); if(ed0){ ed0.value=''; try{ ed0.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){} }
+    try{ renderMembers();renderSenders();renderMeSelect(); }catch(_){}
+  }catch(_){}
   if(e.data.look)applyTeapotLook(e.data.look);
   insertText(String(e.data.text||''));
 });
