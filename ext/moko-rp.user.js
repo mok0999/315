@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         케이브덕·크랙·엘린 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.6
+// @version      1.7
 // @description  (PC) 케이브덕·크랙·엘린에서 글을 긁으면 [발췌] 버튼이 떠요. 머리말 아이콘으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경·입력창을 꾸밀 수 있어요. 티팟 확프와는 따로 움직여요.
 // @match        https://caveduck.io/*
 // @match        https://*.caveduck.io/*
@@ -113,6 +113,8 @@
       var name = row.getAttribute('data-name');
       /* 같은 목록의 항목끼리는 한 줄씩만 띄워 한 덩어리로 */
       var isLi = row.hasAttribute('data-li');
+      /* 티팟처럼 '- ' 그대로 보이게: 발췌기가 동그라미 목록으로 바꾸지 않도록 하이픈(‐)으로 */
+      if (isLi) t = t.replace(/^-\s/, '‐ ');
       if (isLi && prevLi && prevLi === row.__src && out.length) out[out.length - 1] += '\n' + t;
       else out.push(name ? name + '｜' + t : t);
       prevLi = isLi ? row.__src : null;
@@ -1164,7 +1166,14 @@
     if (!look || !look.narr || look.narr.toUpperCase() === String(look.text).toUpperCase()) return text;
     return String(text).split(/\n{2,}/).map(function (p) {
       if (!p.trim() || /^\s*[^｜|\n]{1,24}[｜|]/.test(p)) return p;
-      return '[' + look.narr.toUpperCase() + ']' + p + '[/]';
+      /* 줄마다 따로 감싼다 — 여러 줄을 한 번에 감싸면 그 안의 목록 줄(- …)에서 색 표시가 끊겨 [#색]·[/] 가 글자로 보였다.
+         목록 표시(- · 1.)는 색 표시 바깥에 둬야 발췌기가 목록으로 알아본다. */
+      var tag = '[' + look.narr.toUpperCase() + ']';
+      return p.split('\n').map(function (ln) {
+        if (!ln.trim()) return ln;
+        var mk = /^(\s*(?:[-*‐]|\d+\.)\s+)/.exec(ln), pre = mk ? mk[1] : '';
+        return pre + tag + ln.slice(pre.length) + '[/]';
+      }).join('\n');
     }).join('\n\n');
   }
 
