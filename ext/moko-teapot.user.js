@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.28
+// @version      1.29
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -763,56 +763,50 @@
       var G = num(skinCfg.rowGap, 14, 0, 80);
       Array.prototype.forEach.call(md.children, function (p) {
         if (p.classList.contains('moko-r')) return;
-        /* 목록(- 항목 · 1. 항목): 항목마다 지문 한 줄로 그린다. 안 그리면 원래 목록이 말풍선에 딱 붙어 남고 색도 따로 논다 */
+        /* 그릴 단위 만들기
+           · 문단(p): 보통 한 줄. 안에 줄바꿈(<br>) 뒤 '이름｜' 줄이 있으면 거기서 나눠 대사는 말풍선으로
+           · 목록(- · 1.): 항목마다. 항목 안도 같은 식으로 나눠, 첫 조각에만 '- ' 표시 */
+        var units = [];
         if ((p.tagName === 'UL' || p.tagName === 'OL') && listOK(p)) {
-          var items = Array.prototype.filter.call(p.children, function (c) { return c.tagName === 'LI'; });
-          var rl = p.__mrows || (p.__mrows = []), anchor = p, start = parseInt(p.getAttribute('start'), 10) || 1;
-          items.forEach(function (it, i) {
-            var src = it.querySelector(':scope > p') || it;
-            var mark = p.tagName === 'OL' ? (start + i) + '. ' : '- ';
-            var sig = renderVer + '|li|' + mark + src.innerHTML;
-            var row = rl[i];
-            if (!row || row.parentNode !== md || anchor.nextSibling !== row) {
-              if (row && row.parentNode) row.parentNode.removeChild(row);
-              row = document.createElement('div'); row.__src = p; rl[i] = row;
-              md.insertBefore(row, anchor.nextSibling);
-            }
-            if (row.__sig !== sig) {
-              row.__sig = sig; row.className = 'moko-r'; row.removeAttribute('data-name'); row.setAttribute('data-li', '');
-              row.innerHTML = rowHTML({ name: '', html: gs(esc(mark) + paraHTML(src, false, '')) }, false);
-            }
-            var mt = i ? 4 : (!prevKind ? 0 : prevKind === 'line' ? G : 16);
-            if (row.style.marginTop !== mt + 'px') row.style.marginTop = mt + 'px';
-            anchor = row;
+          var start = parseInt(p.getAttribute('start'), 10) || 1, k = 0;
+          Array.prototype.forEach.call(p.children, function (it) {
+            if (it.tagName !== 'LI') return;
+            var src = it.querySelector(':scope > p') || it, mark = p.tagName === 'OL' ? (start + k) + '. ' : '- ';
+            k++;
+            nameSplit(src).forEach(function (part, j) { units.push({ el: part, mark: j === 0 ? mark : '', li: true, first: j === 0 }); });
           });
-          rl.splice(items.length).forEach(function (r) { if (r.parentNode) r.parentNode.removeChild(r); });
-          if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
-          prev = ''; prevKind = 'narr';
-          return;
-        }
-        if (p.tagName !== 'P' || !simpleP(p)) { prev = ''; prevKind = ''; return; }
-        var li = lineInfo(p), name = resolveName(li.name), cont = !!name && name === prev;
-        if (name) names[name] = 1;
-        var sig = renderVer + '|' + (cont ? 1 : 0) + '|' + name + '|' + p.innerHTML;
-        var row = rows.get(p);
-        if (!row || row.parentNode !== md || p.nextSibling !== row) {
-          if (row && row.parentNode) row.parentNode.removeChild(row);
-          row = document.createElement('div');
-          row.__src = p; rows.set(p, row);
-          md.insertBefore(row, p.nextSibling);
-        }
-        if (row.__sig !== sig) {
-          row.__sig = sig;
-          row.className = 'moko-r' + (cont ? ' cont' : '');
-          if (name) row.setAttribute('data-name', dispName(name)); else row.removeAttribute('data-name');
-          row.innerHTML = rowHTML({ name: name, html: gs(paraHTML(p, name ? li.skip : false, name)) }, cont);
-          fitQueue.push(row);
-        }
+        } else if (p.tagName === 'P' && simpleP(p)) {
+          nameSplit(p).forEach(function (part) { units.push({ el: part, mark: '', li: false }); });
+        } else { prev = ''; prevKind = ''; return; }
+        var rl = p.__mrows || (p.__mrows = []), anchor = p;
+        units.forEach(function (u, i) {
+          var li = lineInfo(u.el), name = resolveName(li.name);
+          if (u.mark && name && u.first) name = '';            /* '- 이름｜…' 처럼 표시가 앞에 붙은 줄은 지문 그대로 */
+          var cont = !!name && name === prev;
+          if (name) names[name] = 1;
+          var html = name ? paraHTML(u.el, li.skip, name) : (u.mark ? esc(u.mark) : '') + paraHTML(u.el, false, '');
+          var sig = renderVer + '|' + (cont ? 1 : 0) + '|' + name + '|' + (u.li ? 'li|' : '') + u.mark + u.el.innerHTML;
+          var row = rl[i];
+          if (!row || row.parentNode !== md || anchor.nextSibling !== row) {
+            if (row && row.parentNode) row.parentNode.removeChild(row);
+            row = document.createElement('div'); row.__src = p; rl[i] = row;
+            md.insertBefore(row, anchor.nextSibling);
+          }
+          if (row.__sig !== sig) {
+            row.__sig = sig;
+            row.className = 'moko-r' + (cont ? ' cont' : '');
+            if (name) row.setAttribute('data-name', dispName(name)); else row.removeAttribute('data-name');
+            if (u.li && !name) row.setAttribute('data-li', ''); else row.removeAttribute('data-li');
+            row.innerHTML = rowHTML({ name: name, html: gs(html) }, cont);
+            fitQueue.push(row);
+          }
+          var kind = name ? 'line' : 'narr';
+          var mt = !prevKind ? 0 : cont ? 6 : (kind !== prevKind ? G : (u.li && kind === 'narr' && prevKind === 'narr' && i ? 4 : (kind === 'narr' ? 16 : 14)));
+          if (row.style.marginTop !== mt + 'px') row.style.marginTop = mt + 'px';
+          prev = name; prevKind = kind; anchor = row;
+        });
+        rl.splice(units.length).forEach(function (r) { if (r.parentNode) r.parentNode.removeChild(r); });
         if (!p.hasAttribute('data-moko-src')) p.setAttribute('data-moko-src', '');
-        var kind = name ? 'line' : 'narr';
-        var mt = !prevKind ? 0 : cont ? 6 : (kind !== prevKind ? G : (kind === 'narr' ? 16 : 14));
-        if (row.style.marginTop !== mt + 'px') row.style.marginTop = mt + 'px';
-        prev = name; prevKind = kind;
       });
     });
     if (fitQueue.length) { var q = fitQueue; fitQueue = []; q.forEach(function (r) { if (r.isConnected) fitRow(r); }); }
@@ -832,6 +826,41 @@
       if (w !== nameCol) { nameCol = w; root.style.setProperty('--moko-ncol', nameCol + 'px'); }
       else if (!root.style.getPropertyValue('--moko-ncol')) root.style.setProperty('--moko-ncol', nameCol + 'px');
     }
+  }
+  /* 줄바꿈(<br>)으로 이어진 줄 가운데 '이름｜' 로 시작하는 줄(둘째 줄부터)에서 끊어 조각으로 나눈다.
+     조각은 원래 노드를 복사해 담은 span (사이트 DOM 은 건드리지 않음). 나눌 게 없으면 [el] 그대로. */
+  var NAME_LINE = /^\s*[^｜|\n"“「『]{1,24}?\s*[｜|]/;
+  function nameSplit(el) {
+    var kids = Array.prototype.slice.call(el.childNodes);
+    if (!kids.some(function (k) { return k.nodeName === 'BR'; })) return [el];
+    if (el.__mparts && el.__mparts.html === el.innerHTML) return el.__mparts.parts;
+    var lines = [[]];
+    kids.forEach(function (k) { if (k.nodeName === 'BR') lines.push([]); else lines[lines.length - 1].push(k); });
+    var groups = [];
+    lines.forEach(function (ln, i) {
+      var t = ln.map(function (k) { return k.textContent; }).join('').trim();
+      if (!groups.length || (i > 0 && t && NAME_LINE.test(t) && groups[groups.length - 1].some(function (l) { return l.t; }))) groups.push([]);
+      groups[groups.length - 1].push({ nodes: ln, t: t });
+    });
+    var parts;
+    if (groups.length < 2) parts = [el];
+    else parts = groups.map(function (g) {
+      while (g.length && !g[0].t) g.shift();
+      while (g.length && !g[g.length - 1].t) g.pop();
+      var sp = document.createElement('span');
+      g.forEach(function (l, j) {
+        if (j) sp.appendChild(document.createElement('br'));
+        l.nodes.forEach(function (k, x) {
+          var c = k.cloneNode(true);
+          if (x === 0 && c.nodeType === 3) c.nodeValue = c.nodeValue.replace(/^\s+/, '');
+          sp.appendChild(c);
+        });
+      });
+      return sp;
+    }).filter(function (sp) { return /\S/.test(sp.textContent); });
+    if (!parts.length) parts = [el];
+    el.__mparts = { html: el.innerHTML, parts: parts };
+    return parts;
   }
   /* 그릴 수 있는 목록: 항목 안이 문단 하나(또는 글자)뿐이고 안에 또 목록이 없을 때 */
   function listOK(l) {
