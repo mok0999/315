@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         채팅 로그 저장 (티팟·크랙)
 // @namespace    https://mok0999.github.io/315/
-// @version      1.0
+// @version      1.1
 // @description  티팟과 크랙 채팅 로그를 JSONL, TXT, HTML, JSON 파일로 저장
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
@@ -185,7 +185,7 @@
     if (!pick.length) { st('하나 이상 골라줘!'); return; }
     const f = $('input[name=tpf]:checked').value, one = $('.o').checked && pick.length > 1, me = $('.n').value.trim() || '나';
     try { localStorage.setItem('tpbk_name', $('.n').value.trim()); } catch (e) {}
-    const mime = { txt: 'text/plain', html: 'text/html', json: 'application/json', jsonl: 'application/x-ndjson' }[f];
+    const mime = { txt: 'text/plain', html: 'text/html', json: 'application/json', jsonl: 'application/octet-stream' }[f];
     const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
     $('.go').disabled = true;
     const rs = [];
