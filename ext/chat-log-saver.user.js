@@ -1,11 +1,13 @@
 // ==UserScript==
-// @name         채팅 로그 저장 (티팟·크랙)
+// @name         채팅 로그 저장 (티팟·크랙·케이브덕)
 // @namespace    https://mok0999.github.io/315/
-// @version      1.1
-// @description  티팟과 크랙 채팅 로그를 JSONL, TXT, HTML, JSON 파일로 저장
+// @version      1.2
+// @description  티팟, 크랙, 케이브덕 채팅 로그를 JSONL, TXT, HTML, JSON 파일로 저장
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
 // @match        https://crack.wrtn.ai/*
+// @match        https://caveduck.io/*
+// @match        https://*.caveduck.io/*
 // @run-at       document-idle
 // @noframes
 // @grant        none
@@ -19,10 +21,11 @@
   const old = document.getElementById('tpbk');
   if (old) { old.remove(); return; }
   const crack = location.hostname === 'crack.wrtn.ai';
-  if (!crack && !/(^|\.)teapotchat\.com$/.test(location.hostname)) { alert('티팟이나 크랙에서 눌러줘!'); return; }
-  const SITE = crack ? '크랙' : '티팟', UNIT = crack ? '개' : '턴';
-  const API = crack ? 'https://crack-api.wrtn.ai/crack-gen/v3' : 'https://api.teapotchat.com/v1';
-  const getToken = () => crack ? Promise.resolve(decodeURIComponent((document.cookie.match(/(?:^|; )access_token=([^;]*)/) || [])[1] || '')) : new Promise(res => {
+  const cave = /(^|\.)caveduck\.io$/.test(location.hostname);
+  if (!crack && !cave && !/(^|\.)teapotchat\.com$/.test(location.hostname)) { alert('티팟, 크랙, 케이브덕에서 눌러줘!'); return; }
+  const SITE = cave ? '케이브덕' : crack ? '크랙' : '티팟', UNIT = crack ? '개' : '턴';
+  const API = cave ? '/api/chat' : crack ? 'https://crack-api.wrtn.ai/crack-gen/v3' : 'https://api.teapotchat.com/v1';
+  const getToken = () => cave ? Promise.resolve('cookie') : crack ? Promise.resolve(decodeURIComponent((document.cookie.match(/(?:^|; )access_token=([^;]*)/) || [])[1] || '')) : new Promise(res => {
     const q = indexedDB.open('firebaseLocalStorageDb');
     q.onerror = () => res(null);
     q.onsuccess = () => {
@@ -38,7 +41,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const get = async p => {
     for (let i = 0; ; i++) {
-      const r = await fetch(API + p, { headers: { Authorization: 'Bearer ' + await getToken() } });
+      const r = await fetch(API + p, cave ? { credentials: 'include' } : { headers: { Authorization: 'Bearer ' + await getToken() } });
       if (r.ok) return r.json();
       if (i >= 2 || (r.status !== 429 && r.status < 500)) throw new Error(r.status === 401 ? '로그인이 만료됐어. 새로고침하고 다시 눌러줘' : SITE + ' 응답 오류 ' + r.status);
       await sleep(1500 * (i + 1));
@@ -73,8 +76,37 @@
   for (const ev of ['keydown', 'keyup', 'keypress']) box.addEventListener(ev, e => e.stopPropagation());
   try { $('.n').value = localStorage.getItem('tpbk_name') || ''; } catch (e) {}
 
+  // 케이브덕: 여러 언어로 저장된 글 중 지금 보는 언어 고르기
+  const LANG = (location.pathname.match(/^\/([a-z]{2})(\/|$)/) || [])[1] || 'ko';
+  const pick = (o, l) => typeof o === 'string' ? o : (o?.[LANG] || o?.[l] || Object.values(o || {}).find(v => typeof v === 'string' && v) || '');
+  // 케이브덕은 캐릭터마다 방이 여러 개라 캐릭터 목록 → 방 목록 순서로 모은다
+  const caveRooms = async () => {
+    const chars = new Map(), rooms = new Map();
+    for (let p = 0; ; p++) {
+      const j = await get(`/recent-chats?page=${p}&pageSize=50&locale=${LANG}`), n = chars.size;
+      j.items.forEach(c => chars.set(c.character_uuid, c));
+      if (!j.items.length || chars.size >= j.total || chars.size === n) break;
+    }
+    const todo = [...chars.values()];
+    let done = 0;
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      for (let c; (c = todo.shift());) {
+        for (let p = 0, n = 0; ; p++) {
+          const j = await get(`/chat-session-list/${c.character_uuid}?num_per_page=50&page=${p}&count_limit=100`);
+          n += j.rows.length;
+          j.rows.forEach(r => rooms.set(r.uuid, { id: r.uuid, oc_name: pick(c.name), chat_name: r.params?.title || '', time_created: r.created_at, time_updated: r.last_message_at || r.created_at, raw: r }));
+          if (!j.rows.length || n >= j.total_count) break;
+        }
+        st(`채팅 목록 불러오는 중… 캐릭터 ${++done}/${chars.size}`);
+      }
+    }));
+    return [...rooms.values()].sort((a, b) => new Date(b.time_updated) - new Date(a.time_updated));
+  };
+
   const chats = [];
   try {
+    if (cave) chats.push(...await caveRooms());
+    else {
     const seen = new Set();
     let cur = null;
     do {
@@ -89,15 +121,32 @@
       cur = j.next_cursor;
       st(`채팅 목록 불러오는 중… ${chats.length}개`);
     } while (cur && !seen.has(cur));
+    }
   } catch (e) { st('목록을 못 불러왔어: ' + e.message); return; }
   const now = chats.findIndex(c => location.pathname.includes(c.id));
   if (now > 0) chats.unshift(chats.splice(now, 1)[0]);
-  $('.l').innerHTML = chats.map((c, i) => `<label><input type="checkbox" data-i="${i}"${now >= 0 && !i ? ' checked' : ''}> <b>${esc(c.oc_name)}</b> ${esc(c.chat_name)} <span class="g">${crack ? date(c.time_updated) : (c.last_message_index ?? 0) + '턴'}${now >= 0 && !i ? ', 지금 보는 채팅' : ''}</span></label>`).join('');
+  $('.l').innerHTML = chats.map((c, i) => `<label><input type="checkbox" data-i="${i}"${now >= 0 && !i ? ' checked' : ''}> <b>${esc(c.oc_name)}</b> ${esc(c.chat_name)} <span class="g">${crack || cave ? date(c.time_updated) : (c.last_message_index ?? 0) + '턴'}${now >= 0 && !i ? ', 지금 보는 채팅' : ''}</span></label>`).join('');
   st(now >= 0 ? '지금 보는 채팅을 골라뒀어. 바로 받아도 돼!' : `채팅 ${chats.length}개 찾았어. 받을 걸 골라줘!`);
   $('.go').disabled = false;
   $('.a').onchange = e => box.querySelectorAll('.l input').forEach(x => { x.checked = e.target.checked; });
 
   const messages = async (id, tick) => {
+    if (cave) {
+      const all = new Map();
+      let cur = null;
+      while (true) {
+        const j = await get(`/sessions/${id}/chats?page_size=50` + (cur != null ? `&chat_id=${cur}&direction=older` : '')), n = all.size;
+        j.chats.forEach(m => all.set(m.id, m));
+        tick(all.size);
+        if (!j.has_next || all.size === n) break;
+        cur = j.chats[j.chats.length - 1].id;
+        await sleep(150);
+      }
+      return [...all.values()].sort((a, b) => a.id - b.id).map((m, i) => {
+        const d = m.content?.data || {};
+        return { id: m.id, index: i, raw: m, time_created: m.created_at, user_chat: d.greeting ? '' : pick(d.query, d.user_lang), selected_response: { response: pick(d.answer, d.user_lang) } };
+      });
+    }
     if (crack) {
       const all = new Map(), seen = new Set();
       let cur = null;
