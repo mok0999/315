@@ -66,7 +66,7 @@
 </style><div class="r"><b style="font-size:15px">${SITE} 로그 저장</b><button class="x" aria-label="닫기">✕</button></div>
 <div class="s" role="status">채팅 목록 불러오는 중…</div>
 <label><input type="checkbox" class="a"> 전체 선택</label><div class="l"></div>
-<div class="r"><label><input type="radio" name="tpf" value="jsonl" checked> JSONL (실리태번 형식, Pair Recap용)</label><label><input type="radio" name="tpf" value="txt"> TXT</label><label><input type="radio" name="tpf" value="html"> HTML</label><label><input type="radio" name="tpf" value="json"> JSON</label></div>
+<div class="r"><label><input type="radio" name="tpf" value="jsonl" checked> JSONL</label><label><input type="radio" name="tpf" value="txt"> TXT</label><label><input type="radio" name="tpf" value="html"> HTML</label><label><input type="radio" name="tpf" value="json"> JSON</label></div>
 <label class="r">내 이름 <input class="n" placeholder="나"></label>
 <label><input type="checkbox" class="o"> 여러 개를 파일 하나로 이어 붙이기</label>
 <button class="go" disabled>로그 다운받기</button>`;
