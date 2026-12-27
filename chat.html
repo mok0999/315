@@ -29905,8 +29905,15 @@ function autoBubbles(text){
     }
     try{ if(typeof setMsgType==='function')setMsgType('text'); }catch(_){}
     var ed=document.getElementById('msgContent');
-    ed.value=text;
-    addMessage();
+    /* 확장 프로그램이 같이 보낸 채팅 사진: 글 속 [[moko-img:번호]] 자리에 사진 블럭으로 넣는다 */
+    var imgs=window.__mokoImgs||[]; window.__mokoImgs=[];
+    var parts=String(text).split(/\n*\[\[moko-img:(\d+)\]\]\n*/), nImg=0;
+    parts.forEach(function(part,i){
+      if(i%2===0){ part=part.trim(); if(!part)return; ed.value=part; addMessage(); return; }
+      var src=imgs[+part]; if(!src||!/^data:image\//.test(src))return;
+      state.messages.push({id:uid(),type:'image',image:src,imageOriginal:src,imgSize:100,imgMargin:6,round:true}); nImg++;
+    });
+    if(nImg){ try{ renderPreview(); }catch(_){} }
     try{ if(document.activeElement&&document.activeElement.blur)document.activeElement.blur(); }catch(_){}
     try{ if(typeof window.toast==='function')window.toast(added?('멤버 '+added+'명을 추가하고 말풍선으로 넣었어요'):'긁은 글을 넣었어요'); }catch(_){}
     return true;
@@ -29933,6 +29940,7 @@ function autoBubbles(text){
 function insertText(text,tries){
   var ed=document.getElementById('msgContent');
   if(!ed||ed.dataset.richReady!=='1'){ if((tries||0)<100)setTimeout(function(){insertText(text,(tries||0)+1);},100); return; }
+  if(!auto) text=String(text).replace(/\n*\[\[moko-img:\d+\]\]\n*/g,'\n\n');
   text=String(text).replace(/\r\n?/g,'\n').replace(/ /g,' ').trim();
   if(!text)return;
   if(auto&&autoBubbles(text))return;
@@ -30065,6 +30073,7 @@ window.addEventListener('message',function(e){
     try{ renderMembers();renderSenders();renderMeSelect(); }catch(_){}
   }catch(_){}
   if(e.data.look)applyTeapotLook(e.data.look);
+  window.__mokoImgs=Array.isArray(e.data.images)?e.data.images:[];
   insertText(String(e.data.text||''));
 });
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',take);else take();
