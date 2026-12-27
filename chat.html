@@ -3796,6 +3796,22 @@ function confirmMsgCrop(){
   const sx=(s.x-d.x)/d.w*img.naturalWidth,sy=(s.y-d.y)/d.h*img.naturalHeight;
   const sw=s.w/d.w*img.naturalWidth,sh=s.h/d.h*img.naturalHeight;
   const maxSide=2400,outScale=Math.min(1,maxSide/Math.max(sw,sh));
+  /* 움짤(GIF·움직이는 WebP): 그대로면 원본을 그대로, 잘랐으면 장면마다 잘라 움짤로 — 한 장짜리 그림으로 굳지 않게 */
+  if(/gif|webp/i.test(msgCropState.mime)&&typeof window.__cropAnimated==='function'&&!msgCropState.__animTried){
+    const full=Math.abs(sx)<1&&Math.abs(sy)<1&&Math.abs(sw-img.naturalWidth)<1.5&&Math.abs(sh-img.naturalHeight)<1.5;
+    const src=msgCropState.src;
+    const btn=document.querySelector('#msgCropModal .primary,#msgCropModal [onclick*="confirmMsgCrop"]');
+    if(btn){ btn.disabled=true; btn.__t=btn.textContent; btn.textContent='움짤 자르는 중…'; }
+    const done=()=>{ if(btn){ btn.disabled=false; if(btn.__t) btn.textContent=btn.__t; } };
+    (full?window.__isAnimatedSrc(src).then(ok=>ok?src:null):window.__cropAnimated(src,sx,sy,sw,sh,1200))
+      .then(out=>{
+        done();
+        if(out){ setDraftMsgImage(out); closeMsgCropModal(); return; }
+        msgCropState.__animTried=true; try{ confirmMsgCrop(); }finally{ msgCropState.__animTried=false; }
+      })
+      .catch(()=>{ done(); msgCropState.__animTried=true; try{ confirmMsgCrop(); }finally{ msgCropState.__animTried=false; } });
+    return;
+  }
   const out=document.createElement('canvas');out.width=Math.max(1,Math.round(sw*outScale));out.height=Math.max(1,Math.round(sh*outScale));
   const ctx=out.getContext('2d');
   try{
@@ -10052,6 +10068,23 @@ stage.addEventListener('touchend',e=>{
       ctx.restore();
     }
   }
+  /* 움짤 저장용: 사진 한 칸을 PNG 저장과 같은 방식(라운드·투명도·꽉 채우기)으로 지금 프레임으로 그린다 */
+  window.__drawImgFrame=function(ctx,item,scale,raster){
+    const x=item.x*scale,y=item.y*scale,w=item.w*scale,h=item.h*scale;
+    ctx.save();
+    try{
+      if(Number.isFinite(item.opacity)&&item.opacity<1) ctx.globalAlpha=Math.max(0,item.opacity);
+      roundedPath(ctx,x,y,w,h,item.radii.map(r=>r*scale));
+      ctx.clip();
+      const iw=raster.naturalWidth||raster.width||1, ih=raster.naturalHeight||raster.height||1;
+      if(item.cover){
+        const s=Math.max(w/iw,h/ih), dw=iw*s, dh=ih*s;
+        const px=Number.isFinite(item.posX)?item.posX:.5, py=Number.isFinite(item.posY)?item.posY:.5;
+        ctx.drawImage(raster,x+(w-dw)*px,y+(h-dh)*py,dw,dh);
+      }else ctx.drawImage(raster,x,y,w,h);
+    }finally{ ctx.restore(); }
+  };
+  window.__parseCornerRadius=parseCornerRadius;
   async function drawOverlayImages(ctx,imgs,scale){
     for(const item of imgs){
       let raster=null;
@@ -19974,10 +20007,56 @@ function bgIsAnimated(){
 }
 window.__bgIsAnimated=bgIsAnimated;
 window.__syncGifRow=function(){ syncGifRow(); };
+
+/* 대화 속 사진 중 움짤인 것 (미리보기 <img> 와 원본 src) */
+function msgAnimSrc(src){ return /^data:image\/(gif|webp|png)/i.test(src||'')||/\.(gif|webp)(\?|#|$)/i.test(src||''); }
+function probeAnim(src){
+  if(animCache.has(src)) return animCache.get(src)===true;
+  animCache.set(src,'pending');
+  openAnimated(src).then(a=>{ animCache.set(src,!!a); if(a) a.close(); },()=>animCache.set(src,false))
+    .finally(()=>{ try{ syncGifRow(); }catch(_){} });
+  return false;
+}
+function animatedMsgImgs(){
+  const out=[];
+  document.querySelectorAll('#chat img').forEach(img=>{
+    const src=img.getAttribute('src')||'';
+    if(!src||img.closest('.ctrl')||!msgAnimSrc(src)) return;
+    if(!(img.offsetWidth>0&&img.offsetHeight>0)) return;
+    if(probeAnim(src)) out.push(img);
+  });
+  return out;
+}
+window.__animatedMsgImgs=animatedMsgImgs;
+function measureImg(img){
+  const canvas=$('canvas'); const cr=canvas.getBoundingClientRect();
+  const zoom=(cr.width/(canvas.offsetWidth||cr.width))||1;
+  const r=img.getBoundingClientRect(), cs=getComputedStyle(img);
+  const w=r.width/zoom, h=r.height/zoom;
+  const pr=v=>{ try{ return window.__parseCornerRadius(v,w,h); }catch(_){ return parseFloat(v)||0; } };
+  const pos=String(cs.objectPosition||'50% 50%').split(/\s+/).map(t=>/%$/.test(t)?parseFloat(t)/100:.5);
+  let op=1; for(let e=img;e&&e!==canvas;e=e.parentElement){ const o=parseFloat(getComputedStyle(e).opacity); if(Number.isFinite(o)) op*=o; }
+  return {x:(r.left-cr.left)/zoom, y:(r.top-cr.top)/zoom, w, h,
+    radii:[pr(cs.borderTopLeftRadius),pr(cs.borderTopRightRadius),pr(cs.borderBottomRightRadius),pr(cs.borderBottomLeftRadius)],
+    cover:cs.objectFit==='cover', posX:pos[0], posY:pos.length>1?pos[1]:.5, opacity:op};
+}
 function gifSourceKind(){
   if(videoActive()) return 'video';
   if(bgIsAnimated()) return 'image';
+  if(animatedMsgImgs().length) return 'msg';
   return null;
+}
+/* 움짤 하나의 프레임 시작 시각표 */
+async function timeline(a){
+  const d=[]; let t=0; const starts=[];
+  for(let i=0;i<a.count;i++){ starts.push(t); const f=await a.frame(i); d.push(f.delay); t+=f.delay; }
+  return {starts,delays:d,total:t};
+}
+function indexAt(tl,t){
+  t=((t%tl.total)+tl.total)%tl.total;
+  let lo=0,hi=tl.starts.length-1;
+  while(lo<hi){ const mid=(lo+hi+1)>>1; if(tl.starts[mid]<=t) lo=mid; else hi=mid-1; }
+  return lo;
 }
 
 window.exportGIF=async function(opt){
@@ -19985,27 +20064,34 @@ window.exportGIF=async function(opt){
   const s=ST();
   if(!s||!s.messages||!s.messages.length){ alert('먼저 메시지를 추가해 주세요.'); return; }
   const kind=gifSourceKind();
-  if(!kind){ alert('움직이는 배경이 없어요.\n「영상 배경」에 영상을 넣거나, 배경 이미지에 움짤(GIF)을 넣어 주세요.'); return; }
+  if(!kind){ alert('움직이는 게 없어요.\n움짤(GIF)을 사진이나 배경 이미지로 넣거나, 「영상 배경」에 영상을 넣어 주세요.'); return; }
   const pre=GIF_PRESETS[opt&&opt.preset]||GIF_PRESETS.normal;
   const canvas=$('canvas');
   const cw=Math.max(1,Math.round(canvas.offsetWidth||440));
   const ch=Math.max(1,Math.round(canvas.offsetHeight||440));
-  /* 가로를 프리셋 폭에 맞추되(원본 크기는 미리보기 1배), 아주 긴 화면은 세로 1600px 안으로 */
   const S=Math.min(pre.w?pre.w/cw:1,1600/ch);
   const W=Math.max(2,Math.round(cw*S)), H=Math.max(2,Math.round(ch*S));
   busy=true; cancelled=false;
   window.__bgVideoExportRunning=true; window.applyBackgroundVideoLayer();
-  let overlay=null, vid=null, anim=null;
+  let overlay=null, vid=null; const opened=[]; const hidden=[];
   try{
     prog(true,'움짤 만드는 중','GIF 도구를 불러오는 중이에요',1);
     const lib=await loadGifLib();
-    if(kind==='image'){
-      prog(true,'움짤 만드는 중','배경 움짤을 푸는 중이에요',2);
-      anim=await openAnimated(s.backgroundImage.src);
-      if(!anim) throw new Error('not animated');
+    prog(true,'움짤 만드는 중','움짤을 푸는 중이에요',2);
+    /* 움직이는 것들: 배경 움짤 + 대화 속 움짤 사진 */
+    let bgAnim=null;
+    if(kind!=='video'&&bgIsAnimated()){ bgAnim=await openAnimated(s.backgroundImage.src); if(bgAnim){ opened.push(bgAnim); bgAnim.tl=await timeline(bgAnim); } }
+    const items=[];
+    for(const img of animatedMsgImgs()){
+      const a=await openAnimated(img.getAttribute('src')); if(!a) continue;
+      opened.push(a); a.tl=await timeline(a);
+      items.push({img,a,geo:measureImg(img)});
     }
+    if(cancelled) throw new Error('cancelled');
+    /* 대화 층은 움짤 사진 자리를 비운 채로 한 장 뜬다 (그 자리는 프레임마다 직접 그림) */
+    items.forEach(it=>{ hidden.push([it.img,it.img.style.getPropertyValue('visibility'),it.img.style.getPropertyPriority('visibility')]); it.img.style.setProperty('visibility','hidden','important'); });
     prog(true,'움짤 만드는 중','대화 층을 뜨는 중이에요',3);
-    overlay=await grabOverlay(S,{noBgImage:kind==='image'});
+    overlay=await grabOverlay(S,{noBgImage:!!bgAnim});
     if(!overlay) throw new Error('overlay capture failed');
     if(cancelled) throw new Error('cancelled');
 
@@ -20019,25 +20105,17 @@ window.exportGIF=async function(opt){
       const index=lib.applyPalette(data,palette,'rgb565');
       gif.writeFrame(index,W,H,{palette,delay,repeat:0});
     };
+    /* 시각 t(ms) 장면 그리기 (영상은 미리 seek 해 둔다) */
+    const paint=async(t)=>{
+      ctx.clearRect(0,0,W,H);
+      paintBackdrop(ctx,W,H);
+      if(vid) paintVideo(ctx,vid,W,H,S);
+      if(bgAnim){ const f=await bgAnim.frame(indexAt(bgAnim.tl,t)); await window.__drawBgImageLayer(ctx,S,cw,ch,f.image); }
+      try{ ctx.drawImage(overlay,0,0,W,H); }catch(_){}
+      for(const it of items){ const f=await it.a.frame(indexAt(it.a.tl,t)); window.__drawImgFrame(ctx,it.geo,S,f.image); }
+    };
     let n=0;
-    if(kind==='image'){
-      n=anim.count;
-      if(n>GIF_MAX_FRAMES){
-        if(!confirm('움짤이 '+n+'장이에요. 앞 '+GIF_MAX_FRAMES+'장만 담을게요. 계속할까요?')) throw new Error('cancelled');
-        n=GIF_MAX_FRAMES;
-      }
-      for(let i=0;i<n;i++){
-        if(cancelled) throw new Error('cancelled');
-        const f=await anim.frame(i);
-        ctx.clearRect(0,0,W,H);
-        paintBackdrop(ctx,W,H);
-        await window.__drawBgImageLayer(ctx,S,cw,ch,f.image);
-        try{ ctx.drawImage(overlay,0,0,W,H); }catch(_){}
-        put(f.delay);
-        prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
-        if(i%3===2) await new Promise(r=>setTimeout(r,0));
-      }
-    }else{
+    if(kind==='video'){
       const v=V(), fps=pre.fps;
       vid=document.createElement('video');
       vid.muted=true; vid.playsInline=true; vid.preload='auto'; vid.setAttribute('playsinline','');
@@ -20059,7 +20137,6 @@ window.exportGIF=async function(opt){
         dur=MAXS;
       }
       n=Math.max(1,Math.round(dur*fps));
-      /* GIF 딜레이는 1/100초 단위라 반올림 오차를 프레임마다 나눠 실어 전체 길이를 맞춘다 */
       let acc=0;
       const seek=t=>new Promise(res=>{
         const done=()=>{ clearTimeout(to); vid.removeEventListener('seeked',done); res(); };
@@ -20070,13 +20147,33 @@ window.exportGIF=async function(opt){
       for(let i=0;i<n;i++){
         if(cancelled) throw new Error('cancelled');
         await seek((i/fps)*rate);
-        ctx.clearRect(0,0,W,H);
-        paintBackdrop(ctx,W,H);
-        paintVideo(ctx,vid,W,H,S);
-        try{ ctx.drawImage(overlay,0,0,W,H); }catch(_){}
+        await paint(i*1000/fps);
         const target=Math.round((i+1)*100/fps);
         const cs=Math.max(2,target-acc); acc+=cs;
         put(cs*10);
+        prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
+        if(i%3===2) await new Promise(r=>setTimeout(r,0));
+      }
+    }else{
+      /* 움짤이 여럿이면 가장 긴 한 바퀴 동안, 어느 하나라도 장면이 바뀌는 순간마다 한 장 → 각자 원래 속도 그대로 */
+      const tls=opened.map(a=>a.tl);
+      /* 모두 딱 맞게 한 바퀴 도는 길이(최소공배수)가 15초 안이면 그걸로 → 이음새 없이 반복 */
+      const gcd=(x,y)=>y?gcd(y,x%y):x;
+      let L=10; for(const tl of tls){ const t=Math.max(10,Math.round(tl.total/10)*10); L=L/gcd(L,t)*t; if(L>15000) break; }
+      let TT=L<=15000?L:Math.max(...tls.map(t=>t.total));
+      const MAXT=30000; if(TT>MAXT) TT=MAXT;
+      const cuts=new Set([0]);
+      tls.forEach(tl=>{ for(let base=0;base<TT;base+=tl.total){ for(const st of tl.starts){ const x=base+st; if(x<TT) cuts.add(x); } if(tl.total<=0) break; } });
+      let times=[...cuts].sort((a,b)=>a-b);
+      if(times.length>GIF_MAX_FRAMES){
+        if(!confirm('움짤이 '+times.length+'장이에요. 앞 '+GIF_MAX_FRAMES+'장만 담을게요. 계속할까요?')) throw new Error('cancelled');
+        TT=times[GIF_MAX_FRAMES]; times=times.slice(0,GIF_MAX_FRAMES);
+      }
+      n=times.length;
+      for(let i=0;i<n;i++){
+        if(cancelled) throw new Error('cancelled');
+        await paint(times[i]);
+        put(Math.max(10,(i+1<n?times[i+1]:TT)-times[i]));
         prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
         if(i%3===2) await new Promise(r=>setTimeout(r,0));
       }
@@ -20093,8 +20190,9 @@ window.exportGIF=async function(opt){
     else if(/gifenc|gifuct|import|Failed to fetch|dynamically imported/i.test(d)) alert('GIF 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
     else alert('움짤을 만들지 못했어요.\n('+d+')');
   }finally{
+    hidden.forEach(([img,v,p])=>{ if(v) img.style.setProperty('visibility',v,p); else img.style.removeProperty('visibility'); });
     try{ if(vid){ vid.removeAttribute('src'); vid.load(); } }catch(_){}
-    try{ if(anim) anim.close(); }catch(_){}
+    opened.forEach(a=>{ try{ a.close(); }catch(_){} });
     try{ if(overlay&&overlay.close) overlay.close(); }catch(_){}
     prog(false);
     busy=false; window.__bgVideoExportRunning=false;
@@ -20120,7 +20218,51 @@ function syncGifRow(){
     $('bgiGifBtn').onclick=()=>window.exportGIF({preset:$('bgiGifPreset').value});
   }
   if(row) row.style.display=(!videoActive()&&bgIsAnimated())?'flex':'none';
+  /* 사진(움짤) 작성창에도: 지금 사진이 움짤이거나 대화에 움짤 사진이 있으면 */
+  const body=$('msgImgBody');
+  let mrow=$('msgGifRow');
+  if(!mrow&&body){
+    mrow=document.createElement('div'); mrow.id='msgGifRow';
+    mrow.style.cssText='display:none;gap:6px;align-items:center;flex-wrap:wrap;grid-column:1 / -1';
+    mrow.innerHTML=gifRowHTML('msgGif')+'<span class="field-help" style="margin:0;width:100%">움짤 사진이 움직이는 그대로 GIF 로 저장해요</span>';
+    body.appendChild(mrow);
+    $('msgGifBtn').onclick=()=>window.exportGIF({preset:$('msgGifPreset').value});
+  }
+  if(mrow){
+    let draft=null; try{ draft=draftMsgImg; }catch(_){}
+    const on=(draft&&msgAnimSrc(draft)&&probeAnim(draft))||animatedMsgImgs().length>0;
+    mrow.style.display=on?'flex':'none';
+  }
 }
+/* 움짤 자르기: 장면마다 같은 자리를 잘라 다시 GIF 로 (딜레이·투명 그대로) */
+window.__cropAnimated=async function(src,sx,sy,sw,sh,maxSide){
+  const a=await openAnimated(src); if(!a) return null;
+  try{
+    const lib=await loadGifLib();
+    const sc=Math.min(1,(maxSide||1200)/Math.max(sw,sh));
+    const W=Math.max(1,Math.round(sw*sc)), H=Math.max(1,Math.round(sh*sc));
+    const c=document.createElement('canvas'); c.width=W; c.height=H;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    const gif=lib.GIFEncoder();
+    const n=Math.min(a.count,GIF_MAX_FRAMES);
+    for(let i=0;i<n;i++){
+      const f=await a.frame(i);
+      ctx.clearRect(0,0,W,H); ctx.drawImage(f.image,sx,sy,sw,sh,0,0,W,H);
+      const data=ctx.getImageData(0,0,W,H).data;
+      const palette=lib.quantize(data,256,{format:'rgba4444',oneBitAlpha:true});
+      const index=lib.applyPalette(data,palette,'rgba4444');
+      const ti=palette.findIndex(p=>p[3]===0);
+      gif.writeFrame(index,W,H,{palette,delay:f.delay,repeat:0,transparent:ti>=0,transparentIndex:ti>=0?ti:0,dispose:2});
+      if(i%4===3) await new Promise(r=>setTimeout(r,0));
+    }
+    gif.finish();
+    const blob=new Blob([gif.bytes()],{type:'image/gif'});
+    return await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(blob); });
+  }finally{ try{ a.close(); }catch(_){} }
+};
+window.__isAnimatedSrc=async function(src){ const a=await openAnimated(src).catch(()=>null); if(a){ a.close(); return true; } return false; };
+const prevRenderG=window.renderPreview;
+if(typeof prevRenderG==='function') window.renderPreview=function(){ const r=prevRenderG.apply(this,arguments); try{ syncGifRow(); }catch(_){} return r; };
 
 /* ---------- 설정 패널에 버튼 달기 ---------- */
 function installButton(){
@@ -30657,6 +30799,12 @@ html.mk #msgImgBody .msg-img-thumb img{position:absolute!important;inset:0!impor
   #msgImgEditor:not([hidden]) #msgImgBody:not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
 }
 .mobile-ui #mDock #msgImgBody:not([hidden]){max-height:min(44vh,420px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+/* 그라데이션을 켜든 끄든 같은 모양: 칸을 늘려 채우지 않고 위에서부터 차곡차곡.
+   줄 높이는 내용만큼(max-content) → 길어져도 줄이 줄어들어 겹치는 일이 없다. 사진은 늘 120×120 정사각 */
+html.mk #msgImgBody:not([hidden]){align-content:start!important;grid-auto-rows:max-content!important;grid-template-rows:none!important}
+html.mk #msgImgBody .msg-img-thumb{width:120px!important;height:120px!important;min-height:0!important;max-height:none!important;aspect-ratio:1/1;align-self:start!important}
+html.mk #msgImgBody #imgSenderField{grid-column:1 / -1;margin:0!important;min-width:0}
+html.mk #msgImgBody #imgSenderField select{width:100%;box-sizing:border-box}
 </style>
 <script id="moko-photo-grad">
 (function(){
