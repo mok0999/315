@@ -28388,27 +28388,58 @@ function applyClasses(){
     if(chat.classList.contains('mk-skin')) all.forEach(c=>chat.classList.remove(c));
     if(canvas) canvas.classList.remove('mk-bg','mk-skin-on');
     setDyn('');
+    syncSkinBg(null,null);
     return false;
   }
   const o=opts(skin), S=SKINS[skin];
+  syncSkinBg(skin,o);
   chat.classList.add('mk-skin','mk-skin-'+skin);
   ['line','kakao','imessage'].forEach(k=>{ if(k!==skin) chat.classList.remove('mk-skin-'+k); });
   chat.classList.toggle('mk-member-colors',!!o.memberColors);
   chat.classList.toggle('mk-hide-name',!o.showName);
   chat.classList.toggle('mk-hide-av',!o.showAvatar);
-  const bgOn=!!o.bg&&!s.transparentBg;
-  chat.classList.toggle('mk-bg',bgOn);
-  if(canvas){ canvas.classList.toggle('mk-bg',bgOn); canvas.classList.add('mk-skin-on'); }
+  /* 스킨 배경은 덮어씌우지 않고 '배경 색상' 자리에 넣는다 → 그라데이션·배경 이미지·영상이 그 위에 그대로 보이고,
+     테마·배경의 배경 색상으로 바꿔도 된다 (syncSkinBg) */
+  chat.classList.remove('mk-bg');
+  if(canvas){ canvas.classList.remove('mk-bg'); canvas.classList.add('mk-skin-on'); }
   /* 색은 스타일 블록 하나에 모아 둔다 → HTML 저장에도 그대로 실린다 */
-  const bg=cssColor(o.bgColor,S.def.bgColor);
+  const bg=cssColor((o.bg&&s.colors&&s.colors.bg)||o.bgColor,S.def.bgColor);
   const dark=lum(bg)<.32;
   const meta=same(bg,S.def.bgColor)?S.meta:(dark?'rgba(255,255,255,.8)':'rgba(0,0,0,.5)');
   const name=same(bg,S.def.bgColor)?S.name_:(dark?'rgba(255,255,255,.88)':S.nameLight);
   const fs=Number(s.layout.bubbleFs)||Number(s.layout.fs)||16;
   const vars='--mk-bg:'+bg+';--mk-my:'+cssColor(o.my,S.def.my)+';--mk-my-text:'+cssColor(o.myText,S.def.myText)+';--mk-ot:'+cssColor(o.ot,S.def.ot)+';--mk-ot-text:'+cssColor(o.otText,S.def.otText)
     +';--mk-r:'+(Math.round(S.r*Math.max(.7,Math.min(1.6,fs/16))*100)/100)+'px;--mk-bmax:'+S.bmax+';--mk-fs:'+fs+'px;--mk-meta:'+meta+';--mk-name:'+name+';--mk-unread:'+(S.unread||meta)+';--mk-pill:'+S.pill+';--mk-pill-text:'+S.pillText+';';
-  setDyn('#canvas.mk-skin-on,#chat.mk-skin{'+vars+'}'+(bgOn?'body:has(>#canvas.mk-bg){background:'+bg+'!important}':''));
+  setDyn('#canvas.mk-skin-on,#chat.mk-skin{'+vars+'}');
   return true;
+}
+/* 스킨 배경색 ↔ 배경 색상(state.colors.bg)
+   스킨이 켜지면(배경 쓰기 켬) 원래 배경 색상을 맡겨 두고 스킨 색을 배경 색상에 넣는다. 스킨을 끄거나 다른 모드로 가면 돌려 놓는다.
+   켜져 있는 동안 어느 쪽에서 바꿔도(스킨 칸의 배경색 / 테마·배경의 배경 색상) 서로 맞춰진다. */
+function syncSkinBg(skin,o){
+  const s=ST(), lay=L(); if(!s||!s.colors) return;
+  const want=!!(skin&&o&&o.bg);
+  const applied=lay.msgSkinPrevBg!=null;
+  let changed=false;
+  if(want&&!applied){
+    lay.msgSkinPrevBg=s.colors.bg;
+    s.colors.bg=cssColor(o.bgColor,SKINS[skin].def.bgColor);
+    lay.msgSkinBgShown=s.colors.bg; lay.msgSkinBgFor=skin; changed=true;
+  }else if(want&&applied){
+    if(lay.msgSkinBgFor!==skin){ s.colors.bg=cssColor(o.bgColor,SKINS[skin].def.bgColor); lay.msgSkinBgFor=skin; changed=true; }
+    else if(!same(o.bgColor,lay.msgSkinBgShown)){ s.colors.bg=cssColor(o.bgColor,SKINS[skin].def.bgColor); changed=true; }
+    else if(!same(s.colors.bg,lay.msgSkinBgShown)){
+      const all=lay.msgSkinOpts||(lay.msgSkinOpts={}); (all[skin]||(all[skin]={})).bgColor=s.colors.bg;
+    }
+    lay.msgSkinBgShown=s.colors.bg;
+  }else if(!want&&applied){
+    s.colors.bg=lay.msgSkinPrevBg; delete lay.msgSkinPrevBg; delete lay.msgSkinBgShown; delete lay.msgSkinBgFor; changed=true;
+  }
+  if(changed){
+    safe(()=>{ if(typeof refreshColorRows==='function') refreshColorRows(); });
+    /* 배경색은 그리기 도중 이미 칠해졌을 수 있어 한 번 더 그린다 (바뀐 게 없으면 다시 안 불리므로 반복되지 않음) */
+    setTimeout(()=>safe(()=>window.renderPreview()),0);
+  }
 }
 function setDyn(txt){ if(txt===lastDyn) return; lastDyn=txt; const el=$('moko-msg-skin-dyn'); if(el) el.textContent=txt; }
 
@@ -28649,7 +28680,7 @@ function buildDetail(skin){
   const set=(k)=>(v)=>setOpt(skin,k,v);
 
   detail.appendChild(sub('배경'));
-  detail.appendChild(toggleRow(S.name+' 배경 쓰기','끄면 테마·배경에서 고른 배경이 보여요',o.bg,v=>{ setOpt(skin,'bg',v); }));
+  detail.appendChild(toggleRow(S.name+' 배경 쓰기','켜면 이 색이 배경 색상이 돼요 (그라데이션·배경 이미지는 그 위에) · 끄면 원래 배경 색상으로',o.bg,v=>{ setOpt(skin,'bg',v); }));
   const bgRow=el('div','mk-skin-colors mk-skin-sub'); bgRow.dataset.k='bg';
   bgRow.appendChild(colorField('배경색',o.bgColor,set('bgColor')));
   detail.appendChild(bgRow);
