@@ -1100,8 +1100,20 @@ mark,.rich-composer mark,.editable mark{border-radius:0!important}
   pointer-events:none;
 }
 
+/* 기본 모드 내 말풍선(오른쪽): 꼬리도 오른쪽으로 */
+#chat:not(.bubble-tail-off) .n-msg.n-right .n-bubble:before{content:none!important}
+#chat:not(.bubble-tail-off) .n-msg.n-right:not(.continuation) .n-bubble:after{
+  content:''!important;position:absolute;z-index:-1;
+  top:calc(7.6px - var(--bubble-tail-radius-delta,0px) * 0.02 + var(--bubble-tail-y,0px));
+  right:calc(var(--bubble-tail-size,10px) * -0.9 + var(--bubble-tail-inward-delta,0px) * 0.55 + var(--bubble-tail-x,0px) + 1px);
+  width:0;height:0;
+  border-top:calc(var(--bubble-tail-size,10px) * 0.08 + 0.6px - var(--bubble-tail-radius-delta,0px) * 0.01) solid transparent;
+  border-bottom:calc(var(--bubble-tail-size,10px) * 1.48 + 3.6px + var(--bubble-tail-radius-delta,0px) * 0.31) solid transparent;
+  border-left:calc(var(--bubble-tail-size,10px) * 1.28 + var(--bubble-tail-radius-base,15px) - var(--bubble-tail-inward-delta,0px) * 0.45) solid var(--bubble-bg);
+  pointer-events:none;
+}
 /* No rounded connector or extra pseudo-element. */
-#chat:not(.bubble-tail-off) .n-bubble:after,
+#chat:not(.bubble-tail-off) .n-msg:not(.n-right) .n-bubble:after,
 #chat:not(.bubble-tail-off) .m-msg:not(.mine) .m-bubble:after,
 #chat:not(.bubble-tail-off) .m-msg.mine .m-bubble:before{content:none}
 
@@ -4590,13 +4602,19 @@ function normalRow(m,mem,gap,continued=false){
   const hasAvatarColumn=!!state.showProfile&&showIdentity;
   const avatar=hasAvatarColumn&&!continued?avatarHTML(mem,state.shape):'';
   const avatarSpacer=hasAvatarColumn&&continued?'<span class="av-continuation-spacer" aria-hidden="true"></span>':'';
-  const name=showIdentity&&!continued&&!state.hideNames?`<div class="n-name" style="${subFontCss(state.layout.scriptNameFont)}color:${mem.color||'#424448'};font-size:${state.layout.nameSize}px">${typeInline(memberNameHighlightHTML(mem))}</div>`:'';
-  return `<div class="pmsg n-msg ${hasAvatarColumn?'':'no-av'} ${continued?'continuation':''} ${mine?'mine':''} ${state.shape} ${bubbleAlignClass()}" style="margin-bottom:${gap}px;${bubblePadStyle()}">
+  /* 기본 모드에서 '내 계정'을 고르면 내 말풍선은 오른쪽으로 (프사·이름도 오른쪽).
+     말풍선 폭은 기본 그대로 두고, 반대쪽에 프로필 사진 칸만큼(사진 + 간격) 비워 서로 마주 보게 한다. */
+  const meRight=!!state.meId&&state.mode==='normal'&&state.normalMeRight!==false;
+  const right=meRight&&mine;
+  const avw=(Math.max(24,Math.min(80,Math.round(+(state.layout&&state.layout.avSize)||40))))+12;
+  const sideStyle=!meRight?'':right?`flex-direction:row-reverse;padding-left:${avw}px;`:`padding-right:${avw}px;`;
+  const name=showIdentity&&!continued&&!state.hideNames?`<div class="n-name" style="${subFontCss(state.layout.scriptNameFont)}color:${mem.color||'#424448'};font-size:${state.layout.nameSize}px${right?';text-align:right':''}">${typeInline(memberNameHighlightHTML(mem),right?'right':'left')}</div>`:'';
+  return `<div class="pmsg n-msg ${hasAvatarColumn?'':'no-av'} ${continued?'continuation':''} ${mine?'mine':''} ${right?'n-right':''} ${state.shape} ${bubbleAlignClass()}" style="margin-bottom:${gap}px;${bubblePadStyle()}${sideStyle}">
     ${ctrlHTML(m.id)}
     ${avatar||avatarSpacer}
-    <div class="n-body">
+    <div class="n-body"${right?' style="display:flex;flex-direction:column;align-items:flex-end"':''}>
       ${name}
-      <div class="n-bubble editable" data-id="${m.id}" style="${bubbleStyle((mem&&mem.bubbleColor)||state.colors.nBubble,state.colors.nText,'tl')}">${bubbleBgLayer()}${typeWrap(m.content.trim()?fmtText(m.content):'')}</div>
+      <div class="n-bubble editable" data-id="${m.id}" style="${bubbleStyle((mem&&mem.bubbleColor)||state.colors.nBubble,state.colors.nText,right?'tr':'tl')}">${bubbleBgLayer()}${typeWrap(m.content.trim()?fmtText(m.content):'')}</div>
     </div>
   </div>`;
 }
@@ -8322,7 +8340,7 @@ function hideToast(){const el=document.getElementById('upToast'); if(el) el.clas
 /* ---------- 프로젝트 스냅샷 (직렬화) ---------- */
 const SNAP_KEYS=['mode','shape','showProfile','hideNames','showMyIdentity','meId','parenOn','autoQuoteBubble','stripSpeakerName','stripQuoteMarks','members','messages',
   'export','transparentBg','backgroundImage','credit','pageNum','gradient','colors','layout','stickers',
-  'bubbleTheme','novel'];
+  'bubbleTheme','novel','parenMode'];
 function projectSnapshot(){
   const o={};
   SNAP_KEYS.forEach(k=>{ o[k]=state[k]; });
@@ -8341,6 +8359,7 @@ function applyProject(d){
   if(Array.isArray(d.messages)) state.messages=d.messages;
   if(Array.isArray(d.stickers)) state.stickers=d.stickers;
   ['mode','shape','meId','bubbleTheme'].forEach(k=>{ if(typeof d[k]==='string') state[k]=d[k]; });
+  state.parenMode=(d.parenMode==='small'||d.parenMode==='hide')?d.parenMode:'';
   ['showProfile','hideNames','showMyIdentity','parenOn','transparentBg','autoQuoteBubble','stripSpeakerName','stripQuoteMarks'].forEach(k=>{ if(typeof d[k]==='boolean') state[k]=d[k]; });
   ['export','backgroundImage','credit','pageNum','gradient','colors','layout'].forEach(k=>{
     if(d[k]&&typeof d[k]==='object'){
@@ -24689,7 +24708,7 @@ $('scriptNameFont').onchange=function(){state.layout.scriptNameFont=this.value;r
 function sync(){defaults();$('scriptNameGap').value=state.layout.scriptNameGap??14;$('scriptNameGapV').textContent=(state.layout.scriptNameGap??14)+'px';$('scriptNameGapMode').value=state.layout.scriptNameGapMode||'column';$('scriptNameFont').value=state.layout.scriptNameFont||'';syncStepperBoxes();syncScriptNameSizeControl();syncDivider();}
 const oldSync=syncControlsFromState;syncControlsFromState=function(){defaults();const r=oldSync.apply(this,arguments);sync();return r;};
 for(const name of ['setMsgType','beginComposerEdit','endComposerEdit']){const fn=window[name];window[name]=function(){const r=fn.apply(this,arguments);syncDivider();return r;};}
-const add=window.addMessage;window.addMessage=function(){const before=state.messages.length, text=$('msgContent').value;const r=add.apply(this,arguments);syncDivider();if(state.messages.length>before&&text.includes('세르네이')){toast('좋은 하루 되세요');if(window.__serneiHearts)window.__serneiHearts();}return r;};
+const add=window.addMessage;window.addMessage=function(){const before=state.messages.length, text=$('msgContent').value;const r=add.apply(this,arguments);syncDivider();if(state.messages.length>before&&text.includes('세르네이')){toast('좋은 하루 되세요');if(window.__serneiHearts)window.__serneiHearts();}if(state.messages.length>before&&/허니번|허니버니/.test(text)&&window.__mokoBunnies)window.__mokoBunnies();return r;};
 const baseFmt=fmtText;
 function cells(line){return line.trim().replace(/^\|/,'').replace(/(?<!\\)\|$/,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\\|/g,'|'));}
 function inline(text){
@@ -24821,6 +24840,8 @@ sync();
   .sernei-heart{bottom:24px;animation-name:sernei-heart-soft;animation-duration:.8s!important}
   @keyframes sernei-heart-soft{0%,100%{opacity:0}40%{opacity:.8}}
 }
+.moko-bunny{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important;animation-name:sernei-heart-rise,moko-bunny-hop!important;animation-duration:var(--heart-time),.42s!important;animation-iteration-count:1,6!important;animation-timing-function:ease-out,ease-in-out!important;animation-direction:normal,alternate!important}
+@keyframes moko-bunny-hop{from{margin-bottom:0}to{margin-bottom:22px}}
 </style>
 <script id="sernei-hearts-script">
 (function(){
@@ -24839,6 +24860,27 @@ sync();
       heart.style.setProperty('--heart-time',(2.5+Math.random()*.9)+'s');
       heart.style.setProperty('--heart-delay',(i*.075)+'s');
       layer.appendChild(heart);
+    }
+    document.body.appendChild(layer);
+    cleanup=setTimeout(()=>{layer.remove();cleanup=0;},5000);
+  };
+})();
+/* 허니번 · 허니버니가 들어간 블럭을 넣으면 토끼가 뿅뿅 (하트와 같은 층·움직임, 통통 튀며 올라감) */
+(function(){
+  let cleanup=0;
+  window.__mokoBunnies=function(){
+    clearTimeout(cleanup);
+    document.querySelectorAll('.sernei-hearts.moko-bunnies').forEach(el=>el.remove());
+    const layer=document.createElement('div');layer.className='sernei-hearts moko-bunnies';layer.setAttribute('aria-hidden','true');
+    for(let i=0;i<18;i++){
+      const b=document.createElement('span');b.className='sernei-heart moko-bunny';b.textContent=i%6===5?'🥕':'🐰';
+      b.style.setProperty('--heart-x',(5+Math.random()*90)+'%');
+      b.style.setProperty('--heart-color','inherit');
+      b.style.setProperty('--heart-size',(20+Math.random()*16)+'px');
+      b.style.setProperty('--heart-drift',(-45+Math.random()*90)+'px');
+      b.style.setProperty('--heart-time',(2.5+Math.random()*.9)+'s');
+      b.style.setProperty('--heart-delay',(i*.075)+'s');
+      layer.appendChild(b);
     }
     document.body.appendChild(layer);
     cleanup=setTimeout(()=>{layer.remove();cleanup=0;},5000);
@@ -30531,6 +30573,101 @@ window.__mkKeepSpaces=function(root){
   const prevRender=window.renderPreview;
   window.renderPreview=function(){ const r=prevRender.apply(this,arguments); try{ sync(); }catch(_){} return r; };
   sync();
+})();
+</script>
+<!-- ===================================================================
+     moko 2026-12-27
+     · 기본 모드 '내 계정' 고르기 (내 말풍선 오른쪽) — 선택은 메신저의 내 계정과 같은 값(state.meId)
+     · 괄호 ( ) 안 글자: 그대로 / 작게(<sub>와 같은 크기 = 1em - 1.5pt) / 지우기
+       미리보기를 그린 뒤 말풍선·글 블럭 안 글자에서 괄호 구간을 찾아 감싼다 → 저장(PNG·HTML·영상)도 같은 결과
+       지우면 그 줄이 비어 남는 줄바꿈도 같이 숨긴다
+     =================================================================== -->
+<style id="moko-paren-mode-style">
+#chat .paren-mk-small{font-size:calc(1em - 1.5pt)}
+#chat .paren-mk-hide,#chat br.paren-mk-br{display:none!important}
+#parenModeSel{height:26px;padding:0 4px;font-size:11.5px;border-radius:7px;margin-left:4px;max-width:74px}
+</style>
+<script id="moko-normal-me-paren">
+(function(){
+  /* ---- 기본 모드 내 계정 ---- */
+  const avField=document.getElementById('lyAvSize'); const anchor=avField&&avField.closest('.field');
+  let nf=null, nsel=null;
+  if(anchor){
+    nf=document.createElement('div'); nf.className='field'; nf.id='normalMeField'; nf.style.margin='12px 0 0';
+    nf.innerHTML='<label class="lb">내 계정 (내 말풍선을 오른쪽에)</label><select id="meSelectNormal"></select><div class="field-help" style="margin-top:6px;font-size:11px;opacity:.7">메신저 모드의 내 계정과 같은 설정이에요. 말풍선 폭은 그대로, 반대쪽에 프사 칸만큼 비워요.</div>';
+    anchor.insertAdjacentElement('afterend',nf);
+    nsel=nf.querySelector('select');
+    nsel.addEventListener('change',()=>{ state.meId=nsel.value; const m=document.getElementById('meSelect'); if(m) m.value=nsel.value; renderPreview(); });
+  }
+  function syncMe(){
+    if(!nf) return;
+    nf.style.display=state.mode==='normal'?'':'none';
+    const src=document.getElementById('meSelect');
+    if(src&&nsel.innerHTML!==src.innerHTML) nsel.innerHTML=src.innerHTML;
+    nsel.value=state.meId||'';
+  }
+
+  /* ---- 괄호 글자 ---- */
+  const swatch=document.getElementById('parenColor'); const pair=swatch&&swatch.closest('.fmt-pair');
+  let psel=null;
+  if(pair){
+    psel=document.createElement('select'); psel.id='parenModeSel'; psel.title='괄호 ( ) 안 글자';
+    psel.innerHTML='<option value="">그대로</option><option value="small">작게</option><option value="hide">지우기</option>';
+    pair.appendChild(psel);
+    psel.addEventListener('change',()=>{ try{ if(typeof window.pushUndo==='function') window.pushUndo('괄호 글자'); }catch(_){} state.parenMode=psel.value; renderPreview(); });
+  }
+  const PAREN=/（[^（）]*）|\([^()]*\)/g;
+  const BODY='.n-bubble,.m-bubble,.n-plain,.t-inner,.script-dialogue';
+  function markParens(el,mode){
+    const nodes=[]; const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,null); let n;
+    while((n=w.nextNode())) nodes.push(n);
+    let full=''; const info=nodes.map(t=>{ const a=full.length; full+=t.nodeValue; return {t,a,b:full.length}; });
+    const ranges=[]; let m; PAREN.lastIndex=0;
+    while((m=PAREN.exec(full))) ranges.push([m.index,m.index+m[0].length]);
+    if(!ranges.length) return false;
+    info.forEach(it=>{
+      const segs=[];
+      ranges.forEach(r=>{ const a=Math.max(r[0],it.a), b=Math.min(r[1],it.b); if(b>a) segs.push([a-it.a,b-it.a]); });
+      if(!segs.length) return;
+      const v=it.t.nodeValue, frag=document.createDocumentFragment(); let last=0;
+      segs.forEach(sg=>{
+        if(sg[0]>last) frag.appendChild(document.createTextNode(v.slice(last,sg[0])));
+        const sp=document.createElement('span'); sp.className=mode==='hide'?'paren-mk-hide':'paren-mk-small'; sp.textContent=v.slice(sg[0],sg[1]);
+        frag.appendChild(sp); last=sg[1];
+      });
+      if(last<v.length) frag.appendChild(document.createTextNode(v.slice(last)));
+      it.t.parentNode.replaceChild(frag,it.t);
+    });
+    return true;
+  }
+  /* 지운 뒤 빈 줄이 된 자리의 줄바꿈 숨기기 */
+  function hideEmptyLines(el){
+    const w=document.createTreeWalker(el,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,null);
+    let n, seen=false, lastShownBr=null, brs=[];
+    while((n=w.nextNode())){
+      if(n.nodeType===3){ if(/\S/.test(n.nodeValue)&&!(n.parentElement&&n.parentElement.closest('.paren-mk-hide'))){ seen=true; } continue; }
+      if(n.tagName==='BR'){ if(!seen) n.classList.add('paren-mk-br'); else lastShownBr=n; seen=false; }
+    }
+    if(!seen&&lastShownBr) lastShownBr.classList.add('paren-mk-br');   /* 끝에 남은 빈 줄 */
+  }
+  function applyParen(){
+    const mode=state.parenMode==='small'||state.parenMode==='hide'?state.parenMode:'';
+    if(psel) psel.value=mode;
+    if(!mode) return;
+    const chat=document.getElementById('chat'); if(!chat) return;
+    chat.querySelectorAll(BODY).forEach(el=>{
+      if(el.closest('.paren-mk-done')) return;
+      if(markParens(el,mode)&&mode==='hide') hideEmptyLines(el);
+    });
+  }
+  const prev=window.renderPreview;
+  window.renderPreview=function(){
+    const r=prev.apply(this,arguments);
+    try{ syncMe(); }catch(_){}
+    try{ applyParen(); }catch(_){}
+    return r;
+  };
+  try{ syncMe(); applyParen(); }catch(_){}
 })();
 </script>
 </body>
