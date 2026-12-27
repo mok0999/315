@@ -421,6 +421,10 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .m-name{font-size:11.5px;font-weight:600;margin:0 3px 4px;color:#555;text-align:left}
 .m-bubble{display:inline-block;vertical-align:top;text-align:left;max-width:78%;word-break:break-word}
 .m-bubble .mimg{display:block;border-radius:10px}
+.m-photo{display:inline-block;vertical-align:top;line-height:0;max-width:78%;text-align:left}
+.m-photo .mimg{display:block;width:100%;height:auto}
+.m-msg:not(.mine)>.m-photo{position:relative;left:-2px}
+.m-msg.m-photo-row>.m-name+.m-photo{margin-top:2px}
 
 /* hover controls on preview msgs */
 .pmsg{position:relative}
@@ -4410,7 +4414,7 @@ function renderPreview(){
     const next=viewMsgs[i+1];
     // A run continues only when the immediately preceding item is another chat
     // message from the same sender. Text, dividers, images, or another sender break it.
-    const isChat=x=>x&&(!x.type||x.type==='chat');
+    const isChat=x=>x&&(!x.type||x.type==='chat'||isSenderPhoto(x));
     /* 페이지가 나뉘는 자리에서는 연속 묶음도 끊는다.
        새 장의 첫 말풍선은 그 장의 맨 위이므로 프로필 사진과 이름이 다시 나와야 한다. */
     const continued=isChat(m)&&isChat(prev)&&m.senderId===prev.senderId&&!m.splitBefore;
@@ -4434,6 +4438,10 @@ function renderPreview(){
       else gap=state.layout.gap;
     }
     if(m.type==='divider') return dividerRow(m,gap);
+    if(isSenderPhoto(m)){
+      const pm=state.members.find(x=>x.id===m.senderId)||{};
+      return state.mode==='messenger'?msgrPhotoRow(m,pm,gap,continued):normalPhotoRow(m,pm,gap,continued);
+    }
     if(m.type==='image') return imageRow(m,gap);
     if(m.type==='html') return htmlBlockRow(m,gap);
     if(m.type==='text') return textRow(m,gap);
@@ -4749,6 +4757,54 @@ function scriptRow(m,mem,gap,continued=false){
   </div>`;
 }
 
+/* 메신저 모드에서 보낸 사람이 정해진 사진 = 캐릭터가 보낸 사진 (말풍선 대신 사진, 꼬리 없음) */
+function isSenderPhoto(m){
+  return !!(m&&m.type==='image'&&m.image&&m.senderId&&photoSenderMode()
+    &&state.members.some(x=>x.id===m.senderId));
+}
+/* 사진에 보낸 사람을 붙일 수 있는 상황: 메신저 모드, 또는 기본 모드에서 '내 계정'을 골랐을 때 */
+function photoSenderMode(){
+  if(state.bubbleTheme==='quote') return false;
+  return state.mode==='messenger'||(state.mode==='normal'&&!!state.meId);
+}
+window.photoSenderMode=photoSenderMode;
+function normalPhotoRow(m,mem,gap,continued=false){
+  const mine=(m.senderId===state.meId);
+  const showIdentity=!mine||!!state.showMyIdentity;
+  const hasAvatarColumn=!!state.showProfile&&showIdentity;
+  const avatar=hasAvatarColumn&&!continued?avatarHTML(mem,state.shape):'';
+  const avatarSpacer=hasAvatarColumn&&continued?'<span class="av-continuation-spacer" aria-hidden="true"></span>':'';
+  const meRight=!!state.meId&&state.normalMeRight!==false;
+  const right=meRight&&mine;
+  const avw=(Math.max(24,Math.min(80,Math.round(+(state.layout&&state.layout.avSize)||40))))+12;
+  const sideStyle=!meRight?'':right?`flex-direction:row-reverse;padding-left:${avw}px;`:`padding-right:${avw}px;`;
+  const name=showIdentity&&!continued&&!state.hideNames?`<div class="n-name" style="${subFontCss(state.layout.scriptNameFont)}color:${mem.color||'#424448'};font-size:${state.layout.nameSize}px${right?';text-align:right':''}">${typeInline(memberNameHighlightHTML(mem),right?'right':'left')}</div>`:'';
+  const size=Math.max(20,Math.min(100,m.imgSize!=null?Number(m.imgSize):60));
+  const r=(m.round!==false)?(Number(state.layout.radius)||0):0;
+  return `<div class="pmsg n-msg n-photo-row ${hasAvatarColumn?'':'no-av'} ${continued?'continuation':''} ${mine?'mine':''} ${right?'n-right':''} ${state.shape}" data-message-id="${m.id}" style="margin-bottom:${gap}px;${bubblePadStyle()}${sideStyle}">
+    ${ctrlHTML(m.id)}
+    ${avatar||avatarSpacer}
+    <div class="n-body" style="display:flex;flex-direction:column;align-items:${right?'flex-end':'flex-start'}">
+      ${name}
+      <div class="m-photo n-photo" data-id="${m.id}" style="width:${size}%;max-width:100%"><img class="mimg" src="${m.image}" alt="" style="display:block;width:100%;height:auto;border-radius:${r}px"></div>
+    </div>
+  </div>`;
+}
+function msgrPhotoRow(m,mem,gap,continued=false){
+  const mine=(m.senderId===state.meId);
+  const showIdentity=!mine||!!state.showMyIdentity;
+  const hasAvatarColumn=!!state.showProfile&&showIdentity;
+  const avatar=hasAvatarColumn&&!continued?avatarHTML(mem,state.shape):'';
+  const name=showIdentity&&!continued&&!state.hideNames?`<div class="m-name" style="${subFontCss(state.layout.scriptNameFont)}font-size:${state.layout.nameSize}px;color:${mem.color||'#555'}">${typeInline(memberNameHighlightHTML(mem))}</div>`:'';
+  const size=Math.max(20,Math.min(100,m.imgSize!=null?Number(m.imgSize):60));
+  const r=(m.round!==false)?(Number(state.layout.radius)||0):0;
+  return `<div class="pmsg m-msg m-photo-row ${mine?'mine':''} ${mine&&showIdentity?'own-identity':''} ${mine&&hasAvatarColumn?'own-avatar-column':''} ${hasAvatarColumn?'':'no-av'} ${continued?'continuation':''} ${m.round!==false?'':'m-photo-square'} ${state.shape}" data-message-id="${m.id}" style="margin-bottom:${gap}px">
+    ${ctrlHTML(m.id)}
+    ${avatar}
+    ${name}
+    <div class="m-photo" data-id="${m.id}" style="width:${size}%;--m-photo-r:${r}px"><img class="mimg" src="${m.image}" alt="" style="display:block;width:100%;height:auto;border-radius:${r}px"></div>
+  </div>`;
+}
 function msgrRow(m,mem,gap,continued=false){
   if(state.bubbleTheme==='quote') return quoteBubbleRow(m,mem,gap,continued);
   const mine=(m.senderId===state.meId);
@@ -27857,6 +27913,10 @@ html.mk #pageNumberDetails .colorgrid>.field{margin:0!important}
 #chat.mk-skin .m-msg>.m-bubble{order:2;flex:0 0 auto;left:0!important;right:0!important;top:0!important;margin:0!important;max-width:var(--mk-bmax,72%)}
 #chat.mk-skin .m-msg>.mk-tail{order:1;flex:0 0 auto;display:block;overflow:visible;pointer-events:none;position:relative;z-index:0}
 #chat.mk-skin .m-msg>.m-bubble{position:relative;z-index:1}
+/* 캐릭터가 보낸 사진: 말풍선 자리에, 말풍선 라운드에 맞춰 (iMessage 는 더 둥글게) */
+#chat.mk-skin .m-msg>.m-photo{order:2;flex:0 0 auto;left:0!important;margin:0!important;max-width:var(--mk-bmax,72%);position:relative;z-index:1}
+#chat.mk-skin .m-msg:not(.m-photo-square)>.m-photo .mimg{border-radius:var(--mk-r)!important}
+#chat.mk-skin-imessage .m-msg:not(.m-photo-square)>.m-photo .mimg{border-radius:calc(var(--mk-r) * 1.4)!important}
 #chat.mk-skin .m-msg.mine>.mk-tail{order:3}
 #chat.mk-skin .m-msg>.mk-meta{order:3;align-self:flex-end;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;margin:0 0 1px 5px;font-size:calc(var(--mk-fs,16px)*.66);line-height:1.22;color:var(--mk-meta);white-space:nowrap;letter-spacing:-.2px;font-weight:400}
 #chat.mk-skin .m-msg.mine>.mk-meta{order:1;align-items:flex-end;margin:0 5px 1px 0}
@@ -28174,13 +28234,16 @@ function decorate(){
     const auto=start==null?String(o.timeStart||''):fmtTime(start+i*step,skin);
     return {row,key,mine:row.classList.contains('mine'),cont:row.classList.contains('continuation'),time:(tmap[key]!=null&&tmap[key]!=='')?String(tmap[key]):auto};
   });
+  /* LINE·카톡: 같은 사람이라도 시간이 바뀌면 새 묶음 → 그 첫 말풍선에 다시 꼬리 */
+  const timeBreak=(i)=>(skin==='line'||skin==='kakao')&&!!o.time&&i>0&&info[i-1].time!==info[i].time;
   info.forEach((it,i)=>{
     const next=info[i+1];
     const nextCont=!!(next&&next.cont);
-    const firstOfRun=!it.cont, lastOfRun=!nextCont;
-    const bubble=it.row.querySelector(':scope>.m-bubble'); if(!bubble) return;
-    /* 꼬리 */
-    if(tailsOn){
+    const firstOfRun=!it.cont||timeBreak(i), lastOfRun=!nextCont;
+    const bubble=it.row.querySelector(':scope>.m-bubble');
+    if(!bubble&&!it.row.querySelector(':scope>.m-photo')) return;
+    /* 꼬리 — 묶음의 첫(iMessage 는 마지막) 칸이 사진이면 그 묶음엔 꼬리가 없다 */
+    if(tailsOn&&bubble){
       const want=S.tail==='top'?firstOfRun:lastOfRun;
       if(want){
         const rr=Math.max(4,Math.min(S.r*k,bubble.offsetHeight/2,bubble.offsetWidth/2));
@@ -28226,7 +28289,7 @@ function decorate(){
   }
   if(skin==='imessage'){
     chat.querySelectorAll('.m-msg').forEach(row=>{
-      const av=row.querySelector(':scope>.av:not(.mk-av-moved)'), b=row.querySelector(':scope>.m-bubble');
+      const av=row.querySelector(':scope>.av:not(.mk-av-moved)'), b=row.querySelector(':scope>.m-bubble,:scope>.m-photo');
       if(!av||!b) return;
       const gap=row.clientHeight-(b.offsetTop+b.offsetHeight);
       if(gap>0.5) row.style.setProperty('--mk-av-b',gap+'px');
@@ -31034,6 +31097,73 @@ window.__mkKeepSpaces=function(root){
     return r;
   };
   try{ syncMe(); applyParen(); }catch(_){}
+})();
+</script>
+<script id="moko-msgr-photo-sender">
+/* 메신저 모드: 사진을 '보낸 사람'으로 지정 → 캐릭터가 보낸 사진처럼 (프사·이름·묶음, 꼬리 없음) */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const safe=fn=>{ try{ return fn(); }catch(e){ try{ console.warn('[photo sender]',e); }catch(_){} } };
+let lastPick=null;   /* 마지막으로 고른 보낸 사람 ('' = 없음). null 이면 아직 안 고름 → 말풍선 발신자를 따른다 */
+function field(){
+  let f=$('imgSenderField');
+  if(f) return f;
+  const host=document.querySelector('#msgImgBody .msg-img-controls'); if(!host) return null;
+  f=document.createElement('div'); f.id='imgSenderField'; f.className='field'; f.style.margin='8px 0 0';
+  f.innerHTML='<label class="lb">보낸 멤버</label><select id="imgSenderSel"></select>';
+  host.appendChild(f);
+  $('imgSenderSel').addEventListener('change',e=>{ lastPick=e.target.value; });
+  return f;
+}
+function sync(selectId){
+  const f=field(); if(!f) return;
+  /* 그라데이션 칸 바로 아래에 둔다 (그라데이션 칸은 나중에 생길 수 있어 매번 확인) */
+  const g=$('mkImgGradField');
+  if(g&&g.parentNode&&g.nextSibling!==f) g.parentNode.insertBefore(f,g.nextSibling);
+  const on=typeof window.photoSenderMode==='function'&&window.photoSenderMode();
+  f.style.display=on?'':'none';
+  const sel=$('imgSenderSel');
+  const cur=selectId!==undefined?selectId:(sel.options.length?sel.value:((window.senderSel||$('senderSel')||{}).value||''));
+  sel.innerHTML='<option value="">없음 · 가운데 사진</option>'+state.members.map(m=>'<option value="'+m.id+'">'+esc(m.name)+'</option>').join('');
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:'';
+}
+window.__syncImgSender=sync;
+function pickValue(){ const f=$('imgSenderField'), sel=$('imgSenderSel'); return (f&&sel&&f.style.display!=='none')?sel.value:null; }
+
+const prevAdd=window.addMessage;
+if(typeof prevAdd==='function') window.addMessage=function(){
+  const isImg=state.composerType==='image';
+  let editId=null; try{ editId=composerEditId; }catch(_){}
+  const want=isImg?pickValue():null;
+  const before=new Set(state.messages.map(m=>m.id));
+  const r=prevAdd.apply(this,arguments);
+  if(isImg&&want!==null) safe(()=>{
+    const ms=editId?state.messages.filter(m=>m.id===editId&&m.type==='image')
+                   :state.messages.filter(m=>!before.has(m.id)&&m.type==='image');
+    if(!ms.length) return;
+    ms.forEach(m=>{ if(want) m.senderId=want; else delete m.senderId; });
+    renderPreview();
+  });
+  return r;
+};
+const prevBegin=window.beginComposerEdit;
+if(typeof prevBegin==='function') window.beginComposerEdit=function(id){
+  const r=prevBegin.apply(this,arguments);
+  safe(()=>{ const m=state.messages.find(x=>x.id===id); if(m&&m.type==='image') sync(m.senderId||''); });
+  return r;
+};
+const prevType=window.setMsgType;
+if(typeof prevType==='function') window.setMsgType=function(){ const r=prevType.apply(this,arguments); safe(()=>sync()); return r; };
+const prevRender=window.renderPreview;
+if(typeof prevRender==='function') window.renderPreview=function(){
+  const r=prevRender.apply(this,arguments);
+  safe(()=>{ let editing=null; try{ editing=composerEditId; }catch(_){}
+    sync(); });
+  return r;
+};
+safe(()=>sync());
+document.addEventListener('DOMContentLoaded',()=>safe(()=>sync()));
 })();
 </script>
 </body>
