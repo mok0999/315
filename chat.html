@@ -31393,6 +31393,9 @@ html.mk .settings-card #backgroundImageSection.bg-img-acc{border:0!important;mar
 #gradClipImgRow img{width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#EAEAEC);display:none}
 #gradClipImgRow img.on{display:block}
 #gradClipImgRow .gc-txt{font-size:11.5px;color:var(--muted,#909096);flex:1 1 auto;min-width:0}
+#gradClipCtrls{flex:0 0 100%;display:none;margin-top:4px}
+#gradClipCtrls.on{display:grid}
+#gradClipCtrls .field{margin:0}
 </style>
 <script id="moko-bg-image-accordion">
 (function(){
@@ -31432,9 +31435,19 @@ function install(){
   if(clipField&&!$('gradClipImgRow')){
     const r=document.createElement('div'); r.id='gradClipImgRow';
     r.innerHTML='<img alt="" id="gradClipThumb"><label class="btn sm bg-upload-btn" id="gradClipPick">↑ 사진 넣기<input accept="image/*" hidden type="file" id="gradClipFile"></label>'
-      +'<button class="btn sm danger-ghost" type="button" id="gradClipClear">지우기</button><span class="gc-txt" id="gradClipTxt"></span>';
+      +'<button class="btn sm danger-ghost" type="button" id="gradClipClear">지우기</button><span class="gc-txt" id="gradClipTxt"></span>'
+      +'<div class="colorgrid" id="gradClipCtrls">'
+      +'<div class="field" style="grid-column:1/-1"><label class="lb">이미지 크기</label><div class="rangewrap"><input id="gcSize" type="range" min="40" max="600" step="1" value="100"><span class="val" id="gcSizeV">100%</span></div></div>'
+      +'<div class="field"><label class="lb">가로 위치</label><div class="rangewrap"><input id="gcX" type="range" min="-800" max="800" step="1" value="0"><span class="val" id="gcXV">0px</span></div></div>'
+      +'<div class="field"><label class="lb">세로 위치</label><div class="rangewrap"><input id="gcY" type="range" min="-800" max="800" step="1" value="0"><span class="val" id="gcYV">0px</span></div></div>'
+      +'</div>';
     clipField.appendChild(r);
-    $('gradClipFile').addEventListener('change',e=>{ safe(()=>onBackgroundImageFile(e)); setTimeout(sync,300); });
+    /* 배경 이미지 칸의 크기·위치와 같은 값 (어느 쪽에서 바꿔도 같이 움직임) */
+    [['gcSize','gcSizeV','size',{min:40,max:600,step:1,nudge:10}],['gcX','gcXV','x',{min:-800,max:800,step:1,nudge:10}],['gcY','gcYV','y',{min:-800,max:800,step:1,nudge:10}]].forEach(([id,vid,key,o])=>{
+      $(id).addEventListener('input',e=>{ safe(()=>setBackgroundImageValue(key,e.target.value)); });
+      safe(()=>enhanceRange(id,vid,o));
+    });
+    $('gradClipFile').addEventListener('change',e=>{ safe(()=>onBackgroundImageFile(e)); try{ e.target.value=''; }catch(_){} setTimeout(sync,300); });
     $('gradClipClear').addEventListener('click',()=>{ safe(()=>clearBackgroundImage()); sync(); });
   }
   return true;
@@ -31452,6 +31465,14 @@ function sync(){
     const pick=$('gradClipPick'); if(pick&&pick.firstChild) pick.firstChild.textContent=has?'↑ 사진 바꾸기':'↑ 사진 넣기';
     const clr=$('gradClipClear'); if(clr) clr.style.display=has?'':'none';
     const t=$('gradClipTxt'); if(t) t.textContent=has?'배경 이미지와 같은 사진이에요':'흐려지게 할 사진을 넣어 주세요';
+    const cc=$('gradClipCtrls'); if(cc) cc.classList.toggle('on',has);
+    if(has){
+      [['gcSize','gcSizeV',Number(b.size)||100,'%'],['gcX','gcXV',Number(b.offsetX)||0,'px'],['gcY','gcYV',Number(b.offsetY)||0,'px']].forEach(([id,vid,v,u])=>{
+        const el=$(id); if(el&&document.activeElement!==el) el.value=v;
+        const vv=$(vid); if(vv) vv.textContent=v+u;
+        const num=document.querySelector('.stepper input[data-stepper-for="'+id+'"]'); if(num&&document.activeElement!==num) num.value=v;
+      });
+    }
   }
 }
 window.__syncBgImageAcc=sync;
