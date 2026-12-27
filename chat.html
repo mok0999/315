@@ -20099,12 +20099,6 @@ window.exportGIF=async function(opt){
     const ctx=out.getContext('2d',{willReadFrequently:true});
     ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
     const gif=lib.GIFEncoder();
-    const put=(delay)=>{
-      const data=ctx.getImageData(0,0,W,H).data;
-      const palette=lib.quantize(data,256,{format:'rgb565'});
-      const index=lib.applyPalette(data,palette,'rgb565');
-      gif.writeFrame(index,W,H,{palette,delay,repeat:0});
-    };
     /* 시각 t(ms) 장면 그리기 (영상은 미리 seek 해 둔다) */
     const paint=async(t)=>{
       ctx.clearRect(0,0,W,H);
@@ -20115,6 +20109,8 @@ window.exportGIF=async function(opt){
       for(const it of items){ const f=await it.a.frame(indexAt(it.a.tl,t)); window.__drawImgFrame(ctx,it.geo,S,f.image); }
     };
     let n=0;
+    /* 장면 목록 만들기: times[i] = 그 장면의 시각(ms), delays[i] = 보여 줄 시간(ms), prep(i) = 그리기 전 준비(영상 seek) */
+    let times=[], delays=[], prep=async()=>{};
     if(kind==='video'){
       const v=V(), fps=pre.fps;
       vid=document.createElement('video');
@@ -20138,24 +20134,20 @@ window.exportGIF=async function(opt){
       }
       n=Math.max(1,Math.round(dur*fps));
       let acc=0;
+      for(let i=0;i<n;i++){
+        times.push(i*1000/fps);
+        const target=Math.round((i+1)*100/fps);   /* GIF 딜레이는 1/100초 단위 → 오차를 나눠 실어 전체 길이를 맞춘다 */
+        const cs=Math.max(2,target-acc); acc+=cs; delays.push(cs*10);
+      }
       const seek=t=>new Promise(res=>{
         const done=()=>{ clearTimeout(to); vid.removeEventListener('seeked',done); res(); };
         const to=setTimeout(done,3000);
         vid.addEventListener('seeked',done);
         vid.currentTime=Math.min(Math.max(0,t),Math.max(0,rawDur-0.001));
       });
-      for(let i=0;i<n;i++){
-        if(cancelled) throw new Error('cancelled');
-        await seek((i/fps)*rate);
-        await paint(i*1000/fps);
-        const target=Math.round((i+1)*100/fps);
-        const cs=Math.max(2,target-acc); acc+=cs;
-        put(cs*10);
-        prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
-        if(i%3===2) await new Promise(r=>setTimeout(r,0));
-      }
+      prep=i=>seek((i/fps)*rate);
     }else{
-      /* 움짤이 여럿이면 가장 긴 한 바퀴 동안, 어느 하나라도 장면이 바뀌는 순간마다 한 장 → 각자 원래 속도 그대로 */
+      /* 움짤이 여럿이면 장면이 바뀌는 순간마다 한 장 → 각자 원래 속도 그대로 */
       const tls=opened.map(a=>a.tl);
       /* 모두 딱 맞게 한 바퀴 도는 길이(최소공배수)가 15초 안이면 그걸로 → 이음새 없이 반복 */
       const gcd=(x,y)=>y?gcd(y,x%y):x;
@@ -20164,19 +20156,40 @@ window.exportGIF=async function(opt){
       const MAXT=30000; if(TT>MAXT) TT=MAXT;
       const cuts=new Set([0]);
       tls.forEach(tl=>{ for(let base=0;base<TT;base+=tl.total){ for(const st of tl.starts){ const x=base+st; if(x<TT) cuts.add(x); } if(tl.total<=0) break; } });
-      let times=[...cuts].sort((a,b)=>a-b);
+      times=[...cuts].sort((a,b)=>a-b);
       if(times.length>GIF_MAX_FRAMES){
         if(!confirm('움짤이 '+times.length+'장이에요. 앞 '+GIF_MAX_FRAMES+'장만 담을게요. 계속할까요?')) throw new Error('cancelled');
         TT=times[GIF_MAX_FRAMES]; times=times.slice(0,GIF_MAX_FRAMES);
       }
       n=times.length;
-      for(let i=0;i<n;i++){
-        if(cancelled) throw new Error('cancelled');
-        await paint(times[i]);
-        put(Math.max(10,(i+1<n?times[i+1]:TT)-times[i]));
-        prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
-        if(i%3===2) await new Promise(r=>setTimeout(r,0));
-      }
+      delays=times.map((t,i)=>Math.max(10,(i+1<n?times[i+1]:TT)-t));
+    }
+    /* 색표(팔레트)는 하나만: 장면마다 따로 뽑으면 말풍선처럼 안 움직이는 부분 색이 장면마다 조금씩 달라져 번쩍인다.
+       여러 장면을 고르게 뽑아 한꺼번에 색을 고른 뒤, 모든 장면에 같은 색표를 쓴다. */
+    prog(true,'움짤 만드는 중','색을 고르는 중이에요',4);
+    const SAMPLES=Math.min(n,8);
+    const pick=[...new Set(Array.from({length:SAMPLES},(_,k)=>Math.round(k*(n-1)/Math.max(1,SAMPLES-1))))];
+    const step=Math.max(1,Math.floor(Math.sqrt(W*H*pick.length/300000)));   /* 너무 크면 한 칸씩 건너 뽑기 */
+    const chunks=[];
+    for(const i of pick){
+      if(cancelled) throw new Error('cancelled');
+      await prep(i); await paint(times[i]);
+      const d=ctx.getImageData(0,0,W,H).data;
+      if(step===1) chunks.push(d);
+      else{ const out=[]; for(let y=0;y<H;y+=step) for(let x=0;x<W;x+=step){ const o=(y*W+x)*4; out.push(d[o],d[o+1],d[o+2],255); } chunks.push(Uint8ClampedArray.from(out)); }
+    }
+    const total=chunks.reduce((a,c)=>a+c.length,0), all=new Uint8ClampedArray(total);
+    let off=0; chunks.forEach(c=>{ all.set(c,off); off+=c.length; });
+    const palette=lib.quantize(all,256,{format:'rgb565'});
+    for(let i=0;i<n;i++){
+      if(cancelled) throw new Error('cancelled');
+      await prep(i); await paint(times[i]);
+      const data=ctx.getImageData(0,0,W,H).data;
+      /* 같은 색표 → 같은 색은 늘 같은 번호 (안 움직이는 부분은 장면마다 완전히 같은 색) */
+      const index=lib.applyPalette(data,palette,'rgb565');
+      gif.writeFrame(index,W,H,i===0?{palette,delay:delays[i],repeat:0}:{delay:delays[i]});
+      prog(true,'움짤 만드는 중',(i+1)+' / '+n+'장',5+Math.round((i+1)/n*93));
+      if(i%3===2) await new Promise(r=>setTimeout(r,0));
     }
     gif.finish();
     const blob=new Blob([gif.bytes()],{type:'image/gif'});
@@ -20245,14 +20258,17 @@ window.__cropAnimated=async function(src,sx,sy,sw,sh,maxSide){
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const gif=lib.GIFEncoder();
     const n=Math.min(a.count,GIF_MAX_FRAMES);
+    const draw=async i=>{ const f=await a.frame(i); ctx.clearRect(0,0,W,H); ctx.drawImage(f.image,sx,sy,sw,sh,0,0,W,H); return f.delay; };
+    /* 색표 하나로 (장면마다 따로 뽑으면 안 움직이는 부분 색이 번쩍인다) */
+    const pick=[...new Set(Array.from({length:Math.min(n,8)},(_,k)=>Math.round(k*(n-1)/Math.max(1,Math.min(n,8)-1))))];
+    const parts=[]; for(const i of pick){ await draw(i); parts.push(ctx.getImageData(0,0,W,H).data); }
+    const all=new Uint8ClampedArray(parts.reduce((x,c)=>x+c.length,0)); let off=0; parts.forEach(c=>{ all.set(c,off); off+=c.length; });
+    const palette=lib.quantize(all,256,{format:'rgba4444',oneBitAlpha:true});
+    const ti=palette.findIndex(p=>p[3]===0);
     for(let i=0;i<n;i++){
-      const f=await a.frame(i);
-      ctx.clearRect(0,0,W,H); ctx.drawImage(f.image,sx,sy,sw,sh,0,0,W,H);
-      const data=ctx.getImageData(0,0,W,H).data;
-      const palette=lib.quantize(data,256,{format:'rgba4444',oneBitAlpha:true});
-      const index=lib.applyPalette(data,palette,'rgba4444');
-      const ti=palette.findIndex(p=>p[3]===0);
-      gif.writeFrame(index,W,H,{palette,delay:f.delay,repeat:0,transparent:ti>=0,transparentIndex:ti>=0?ti:0,dispose:2});
+      const delay=await draw(i);
+      const index=lib.applyPalette(ctx.getImageData(0,0,W,H).data,palette,'rgba4444');
+      gif.writeFrame(index,W,H,Object.assign({delay,transparent:ti>=0,transparentIndex:ti>=0?ti:0,dispose:2},i===0?{palette,repeat:0}:{}));
       if(i%4===3) await new Promise(r=>setTimeout(r,0));
     }
     gif.finish();
