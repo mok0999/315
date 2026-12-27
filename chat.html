@@ -4786,6 +4786,20 @@ function photoSenderMode(){
   return state.mode==='messenger'||(state.mode==='normal'&&!!state.meId);
 }
 window.photoSenderMode=photoSenderMode;
+/* 보낸 사람이 있는 사진 칸: 사진 편집의 너비·높이(px)·라운드·투명도·위치를 그대로 따른다 (가운데 사진과 같은 msgImgHTML 사용).
+   너비·높이를 안 건드린 사진은 '이미지 크기 %' 대로. 라운드를 따로 안 정했으면 말풍선 라운드에 맞춘다. */
+function senderPhotoHTML(m,cls,size,r){
+  let h='';
+  try{ h=(window.msgImgHTML||msgImgHTML)(m)||''; }catch(_){ h=''; }
+  if(!h) h=`<img class="mimg" src="${m.image}" style="width:100%">`;
+  const box=(typeof window.__mkPhotoBox==='function')?window.__mkPhotoBox(m):null;
+  /* 가운데 정렬용 바깥 여백·inline-block 은 빼고 칸 안을 채운다 */
+  h=h.replace(/margin:0 auto;?/,'').replace(/display:inline-block;?/,'display:block;');
+  if(!box) h=h.replace(/width:[\d.]+%/,'width:100%');
+  if(m.imgRadius==null) h=h.replace(/border-radius:[^;"]*/,'border-radius:'+r+'px');
+  const wrap=box?`width:auto;max-width:100%`:`width:${size}%;max-width:100%`;
+  return `<div class="${cls}" data-id="${m.id}" style="${wrap};--m-photo-r:${r}px">${h}</div>`;
+}
 function normalPhotoRow(m,mem,gap,continued=false){
   const mine=(m.senderId===state.meId);
   const showIdentity=!mine||!!state.showMyIdentity;
@@ -4804,7 +4818,7 @@ function normalPhotoRow(m,mem,gap,continued=false){
     ${avatar||avatarSpacer}
     <div class="n-body" style="display:flex;flex-direction:column;align-items:${right?'flex-end':'flex-start'}">
       ${name}
-      <div class="m-photo n-photo" data-id="${m.id}" style="width:${size}%;max-width:100%"><img class="mimg" src="${m.image}" alt="" style="display:block;width:100%;height:auto;border-radius:${r}px"></div>
+      ${senderPhotoHTML(m,'m-photo n-photo',size,r)}
     </div>
   </div>`;
 }
@@ -4816,11 +4830,11 @@ function msgrPhotoRow(m,mem,gap,continued=false){
   const name=showIdentity&&!continued&&!state.hideNames?`<div class="m-name" style="${subFontCss(state.layout.scriptNameFont)}font-size:${state.layout.nameSize}px;color:${mem.color||'#555'}">${typeInline(memberNameHighlightHTML(mem))}</div>`:'';
   const size=Math.max(20,Math.min(100,m.imgSize!=null?Number(m.imgSize):60));
   const r=(m.round!==false)?(Number(state.layout.radius)||0):0;
-  return `<div class="pmsg m-msg m-photo-row ${mine?'mine':''} ${mine&&showIdentity?'own-identity':''} ${mine&&hasAvatarColumn?'own-avatar-column':''} ${hasAvatarColumn?'':'no-av'} ${continued?'continuation':''} ${m.round!==false?'':'m-photo-square'} ${state.shape}" data-message-id="${m.id}" style="margin-bottom:${gap}px">
+  return `<div class="pmsg m-msg m-photo-row ${mine?'mine':''} ${mine&&showIdentity?'own-identity':''} ${mine&&hasAvatarColumn?'own-avatar-column':''} ${hasAvatarColumn?'':'no-av'} ${continued?'continuation':''} ${m.round!==false?'':'m-photo-square'} ${m.imgRadius!=null?'m-photo-own-r':''} ${state.shape}" data-message-id="${m.id}" style="margin-bottom:${gap}px">
     ${ctrlHTML(m.id)}
     ${avatar}
     ${name}
-    <div class="m-photo" data-id="${m.id}" style="width:${size}%;--m-photo-r:${r}px"><img class="mimg" src="${m.image}" alt="" style="display:block;width:100%;height:auto;border-radius:${r}px"></div>
+    ${senderPhotoHTML(m,'m-photo',size,r)}
   </div>`;
 }
 function msgrRow(m,mem,gap,continued=false){
@@ -28231,8 +28245,8 @@ html.mk #pageNumberDetails .colorgrid>.field{margin:0!important}
 #chat.mk-skin .m-msg>.m-bubble{position:relative;z-index:1}
 /* 캐릭터가 보낸 사진: 말풍선 자리에, 말풍선 라운드에 맞춰 (iMessage 는 더 둥글게) */
 #chat.mk-skin .m-msg>.m-photo{order:2;flex:0 0 auto;left:0!important;margin:0!important;max-width:var(--mk-bmax,72%);position:relative;z-index:1}
-#chat.mk-skin .m-msg:not(.m-photo-square)>.m-photo .mimg{border-radius:var(--mk-r)!important}
-#chat.mk-skin-imessage .m-msg:not(.m-photo-square)>.m-photo .mimg{border-radius:calc(var(--mk-r) * 1.4)!important}
+#chat.mk-skin .m-msg:not(.m-photo-square):not(.m-photo-own-r)>.m-photo .mimg{border-radius:var(--mk-r)!important}
+#chat.mk-skin-imessage .m-msg:not(.m-photo-square):not(.m-photo-own-r)>.m-photo .mimg{border-radius:calc(var(--mk-r) * 1.4)!important}
 #chat.mk-skin .m-msg.mine>.mk-tail{order:3}
 #chat.mk-skin .m-msg>.mk-meta{order:3;align-self:flex-end;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;margin:0 0 1px 5px;font-size:calc(var(--mk-fs,16px)*.66);line-height:1.22;color:var(--mk-meta);white-space:nowrap;letter-spacing:-.2px;font-weight:400}
 #chat.mk-skin .m-msg.mine>.mk-meta{order:1;align-items:flex-end;margin:0 5px 1px 0}
