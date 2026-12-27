@@ -31042,7 +31042,7 @@ window.__mkKeepSpaces=function(root){
   if(anchorRow){
     const mk=(id,label,title)=>{ const d=document.createElement('div'); d.className='toggle compact'; d.title=title;
       d.innerHTML='<div class="t-lb">'+label+'</div><label class="sw"><input id="'+id+'" type="checkbox"><span class="track"></span></label>'; return d; };
-    const a=mk('parenHideOn','( ) 삭제','괄호 ( ) 와 그 안의 글자를 지워요 · 지우고 빈 줄이 되면 그 줄도 없애요');
+    const a=mk('parenHideOn','( ) 삭제','괄호 기호 ( ) 만 지워요 · 안의 글자는 그대로');
     const b=mk('parenSmallOn','( ) 글자 작게','괄호 ( ) 안 글자를 작게 (sub 태그만큼)');
     anchorRow.after(a,b);
     parenHide=a.querySelector('input'); parenSmall=b.querySelector('input');
@@ -31057,7 +31057,11 @@ window.__mkKeepSpaces=function(root){
     while((n=w.nextNode())) nodes.push(n);
     let full=''; const info=nodes.map(t=>{ const a=full.length; full+=t.nodeValue; return {t,a,b:full.length}; });
     const ranges=[]; let m; PAREN.lastIndex=0;
-    while((m=PAREN.exec(full))) ranges.push([m.index,m.index+m[0].length]);
+    /* 지우기는 괄호 기호만: 여는 기호·닫는 기호 한 글자씩만 감춘다 (안쪽 글자는 그대로) */
+    while((m=PAREN.exec(full))){
+      if(mode==='hide'){ ranges.push([m.index,m.index+1]); ranges.push([m.index+m[0].length-1,m.index+m[0].length]); }
+      else ranges.push([m.index,m.index+m[0].length]);
+    }
     if(!ranges.length) return false;
     info.forEach(it=>{
       const segs=[];
