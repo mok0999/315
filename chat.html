@@ -30601,10 +30601,13 @@ window.__mkKeepSpaces=function(root){
   let nf=null, nsel=null;
   if(anchor){
     nf=document.createElement('div'); nf.className='field'; nf.id='normalMeField'; nf.style.margin='12px 0 0';
-    nf.innerHTML='<label class="lb">내 계정 (내 말풍선을 오른쪽에)</label><select id="meSelectNormal"></select><div class="field-help" style="margin-top:6px;font-size:11px;opacity:.7">메신저 모드의 내 계정과 같은 설정이에요. 말풍선 폭은 그대로, 반대쪽에 프사 칸만큼 비워요.</div>';
+    nf.innerHTML='<label class="lb">내 계정 (내 말풍선을 오른쪽에)</label><select id="meSelectNormal"></select><label class="normal-me-id" style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12px;cursor:pointer"><input type="checkbox" id="showMyIdentityNormal" style="width:15px;height:15px;margin:0"> 내 프로필·이름 넣기</label><div class="field-help" style="margin-top:6px;font-size:11px;opacity:.7">메신저 모드의 내 계정과 같은 설정이에요. 말풍선 폭은 그대로, 반대쪽에 프사 칸만큼 비워요.</div>';
     anchor.insertAdjacentElement('afterend',nf);
     nsel=nf.querySelector('select');
-    nsel.addEventListener('change',()=>{ state.meId=nsel.value; const m=document.getElementById('meSelect'); if(m) m.value=nsel.value; renderPreview(); });
+    /* 처음 내 계정을 고르면 내 프로필·이름도 같이 켠다(오른쪽에 프사·이름). 끄고 싶으면 아래 체크 해제 */
+    nsel.addEventListener('change',()=>{ state.meId=nsel.value; const m=document.getElementById('meSelect'); if(m) m.value=nsel.value; if(nsel.value&&!state.__normalMeIdTouched) state.showMyIdentity=true; renderPreview(); });
+    const nid=nf.querySelector('#showMyIdentityNormal');
+    nid.addEventListener('change',()=>{ state.__normalMeIdTouched=true; state.showMyIdentity=nid.checked; const o=document.getElementById('showMyIdentity'); if(o) o.checked=nid.checked; renderPreview(); });
   }
   function syncMe(){
     if(!nf) return;
@@ -30612,6 +30615,9 @@ window.__mkKeepSpaces=function(root){
     const src=document.getElementById('meSelect');
     if(src&&nsel.innerHTML!==src.innerHTML) nsel.innerHTML=src.innerHTML;
     nsel.value=state.meId||'';
+    const nid=document.getElementById('showMyIdentityNormal'); if(nid) nid.checked=!!state.showMyIdentity;
+    const o=document.getElementById('showMyIdentity'); if(o) o.checked=!!state.showMyIdentity;
+    const lab=nf.querySelector('.normal-me-id'); if(lab) lab.style.display=state.meId?'flex':'none';
   }
 
   /* ---- 괄호 글자 ---- */
