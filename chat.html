@@ -31008,7 +31008,6 @@ window.__mkKeepSpaces=function(root){
 <style id="moko-paren-mode-style">
 #chat .paren-mk-small{font-size:calc(1em - 1.5pt)}
 #chat .paren-mk-hide,#chat br.paren-mk-br{display:none!important}
-#parenModeSel{height:26px;padding:0 4px;font-size:11.5px;border-radius:7px;margin-left:4px;max-width:74px}
 </style>
 <script id="moko-normal-me-paren">
 (function(){
@@ -31037,13 +31036,19 @@ window.__mkKeepSpaces=function(root){
   }
 
   /* ---- 괄호 글자 ---- */
-  const swatch=document.getElementById('parenColor'); const pair=swatch&&swatch.closest('.fmt-pair');
-  let psel=null;
-  if(pair){
-    psel=document.createElement('select'); psel.id='parenModeSel'; psel.title='괄호 ( ) 안 글자';
-    psel.innerHTML='<option value="">그대로</option><option value="small">작게</option><option value="hide">지우기</option>';
-    pair.appendChild(psel);
-    psel.addEventListener('change',()=>{ try{ if(typeof window.pushUndo==='function') window.pushUndo('괄호 글자'); }catch(_){} state.parenMode=psel.value; renderPreview(); });
+  /* 말풍선 탭 토글 줄(대사 앞 이름 삭제 아래)에 두 개: ( ) 삭제 / ( ) 글자 작게 — 둘 중 하나만 켜진다 */
+  let parenHide=null, parenSmall=null;
+  const stripTag=document.getElementById('stripNameTagOn'); const anchorRow=stripTag&&stripTag.closest('.toggle');
+  if(anchorRow){
+    const mk=(id,label,title)=>{ const d=document.createElement('div'); d.className='toggle compact'; d.title=title;
+      d.innerHTML='<div class="t-lb">'+label+'</div><label class="sw"><input id="'+id+'" type="checkbox"><span class="track"></span></label>'; return d; };
+    const a=mk('parenHideOn','( ) 삭제','괄호 ( ) 와 그 안의 글자를 지워요 · 지우고 빈 줄이 되면 그 줄도 없애요');
+    const b=mk('parenSmallOn','( ) 글자 작게','괄호 ( ) 안 글자를 작게 (sub 태그만큼)');
+    anchorRow.after(a,b);
+    parenHide=a.querySelector('input'); parenSmall=b.querySelector('input');
+    const set=v=>{ try{ if(typeof window.pushUndo==='function') window.pushUndo('괄호 글자'); }catch(_){} state.parenMode=v; renderPreview(); };
+    parenHide.addEventListener('change',()=>set(parenHide.checked?'hide':''));
+    parenSmall.addEventListener('change',()=>set(parenSmall.checked?'small':''));
   }
   const PAREN=/（[^（）]*）|\([^()]*\)/g;
   const BODY='.n-bubble,.m-bubble,.n-plain,.t-inner,.script-dialogue';
@@ -31081,7 +31086,8 @@ window.__mkKeepSpaces=function(root){
   }
   function applyParen(){
     const mode=state.parenMode==='small'||state.parenMode==='hide'?state.parenMode:'';
-    if(psel) psel.value=mode;
+    if(parenHide) parenHide.checked=mode==='hide';
+    if(parenSmall) parenSmall.checked=mode==='small';
     if(!mode) return;
     const chat=document.getElementById('chat'); if(!chat) return;
     chat.querySelectorAll(BODY).forEach(el=>{
