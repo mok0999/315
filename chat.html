@@ -10048,7 +10048,9 @@ stage.addEventListener('touchend',e=>{
       gr.addColorStop(Math.max(0,Math.min(1,bg.clip.a/100)),'rgba(0,0,0,1)');
       gr.addColorStop(Math.max(0,Math.min(1,bg.clip.b/100)),'rgba(0,0,0,0)');
       ctx.save(); ctx.globalCompositeOperation='destination-in'; ctx.fillStyle=gr; ctx.fillRect(0,0,layerW,layerH); ctx.restore();
-      ctx=outCtx; ctx.drawImage(tmp,0,0);
+      ctx=outCtx;
+      const cop=bg.clip.op==null?1:Math.max(0,Math.min(1,bg.clip.op/100));
+      ctx.save(); ctx.globalAlpha=cop; ctx.drawImage(tmp,0,0); ctx.restore();
     }
     if(bg.overlayOpacity>0){
       ctx.save();
@@ -11117,7 +11119,9 @@ stage.addEventListener('touchend',e=>{
           fontCss=String(fontCss||'').replace(/font-display\s*:\s*[^;]+;/gi,'font-display:block;');
         }
       }catch(_){fontCss='';}
-      return await renderSnapshot(snapshot.clone,snapshot.width,snapshot.height,requested,fontCss,snapshot.overlays);
+      const res=await renderSnapshot(snapshot.clone,snapshot.width,snapshot.height,requested,fontCss,snapshot.overlays);
+      /* 추가 여백: 캔버스 바깥에 한 겹 더 두른다 (움짤·영상 저장의 대화 층 뜨기 중엔 빼고, 거기서 직접 그린다) */
+      return (typeof window.__applyFrameToResult==='function')?await window.__applyFrameToResult(res):res;
     }finally{
       if(snapshot&&snapshot.host) snapshot.host.remove();
       hideSaving();
@@ -14192,7 +14196,8 @@ function clipSpec(){
   if(!gradientActive()||!g.clip||!B||!B.src) return null;
   const ang=((Number(g.angle)||0)%360+360)%360;
   const midRaw=Number(g.mid); const mid=Math.max(5,Math.min(95,Number.isFinite(midRaw)?midRaw:50));
-  return {angle:ang, a:Math.max(0,mid-35), b:Math.min(100,mid+35)};
+  const op=Math.max(0,Math.min(100,g.clipOp==null?100:Number(g.clipOp)));
+  return {angle:ang, a:Math.max(0,mid-35), b:Math.min(100,mid+35), op};
 }
 window.__bgClipSpec=clipSpec;
 /* 저장(캔버스에 직접 그리는 경로)용: CSS 와 같은 각도·위치로 그라데이션 칠하기 */
@@ -14214,7 +14219,10 @@ window.__paintGradient=function(ctx,W,H){
 function applyClip(){
   const img=document.getElementById('canvasBgImage'); if(!img) return;
   const c=clipSpec();
-  if(!c){ img.style.removeProperty('mask-image'); img.style.removeProperty('-webkit-mask-image'); return; }
+  if(!c){ img.style.removeProperty('mask-image'); img.style.removeProperty('-webkit-mask-image'); if(img.__clipOp){ img.style.removeProperty('opacity'); img.__clipOp=false; } return; }
+  /* 클리핑한 사진의 불투명도 */
+  if(c.op<100){ img.style.setProperty('opacity',String(c.op/100)); img.__clipOp=true; }
+  else if(img.__clipOp){ img.style.removeProperty('opacity'); img.__clipOp=false; }
   const rot=Number(state.backgroundImage.rotation)||0;
   const m='linear-gradient('+(c.angle-rot)+'deg,#000 '+c.a+'%,transparent '+c.b+'%)';
   img.style.setProperty('mask-image',m); img.style.setProperty('-webkit-mask-image',m);
@@ -14237,6 +14245,7 @@ window.setGradient=function(field,val){
   if(field==='on') g.on=!!val;
   else if(field==='useVia') g.useVia=!!val;
   else if(field==='clip') g.clip=!!val;
+  else if(field==='clipOp'){ const n=parseFloat(val); if(Number.isFinite(n)) g.clipOp=Math.max(0,Math.min(100,n)); }
   else if(field==='angle') g.angle=((parseFloat(val)||0)%360+360)%360;
   else if(field==='mid'){
     const n=parseFloat(val);
@@ -18760,6 +18769,7 @@ async function grabOverlay(scale,opt){
     if(typeof setExportScale==='function') setExportScale(overlayCaptureScale(scale));
 
     let blob;
+    window.__frameSuppress=true;   /* 추가 여백은 움짤·영상 쪽에서 따로 그린다 */
     try{
       blob=await window.__exactPreviewCaptureBlob('대화 층 준비 중...');
     }catch(cause){
@@ -18769,6 +18779,7 @@ async function grabOverlay(scale,opt){
     if(!blob) throw new Error('overlay capture returned empty');
     return await blobToOverlayDrawable(blob);
   }finally{
+    window.__frameSuppress=false;
     /* 분리했던 영상 노드를 원래 자리에 정확히 되돌린다. */
     if(liveVideo&&videoParent&&!liveVideo.parentNode){
       if(videoNext&&videoNext.parentNode===videoParent) videoParent.insertBefore(liveVideo,videoNext);
@@ -19518,8 +19529,13 @@ window.exportBackgroundVideo=async function(opt){
   const maxS=Math.min(requestedS,3840/cw,3840/ch,Math.sqrt(7500000/(cw*ch)));
   const preset=[4,3,2.5,2,1.5,1].find(x=>x<=maxS);
   const S=Math.max(.01,preset||maxS);             /* 긴 화면은 0.x배로 자동 축소 */
-  const W=Math.max(2,Math.round(cw*S/2)*2);
-  const H=Math.max(2,Math.round(ch*S/2)*2);       /* 짝수 (H.264 요구) */
+  /* 추가 여백: 바깥에 두르고 안쪽에 지금 화면을 그린다 */
+  const FR=(typeof window.__frameSpec==='function')?window.__frameSpec():null;
+  const FL=FR?Math.round(FR.h*S):0, FT=FR?Math.round(FR.v*S):0;
+  const CW=Math.max(2,Math.round(cw*S)), CH=Math.max(2,Math.round(ch*S));
+  const W=Math.max(2,Math.round((CW+FL*2)/2)*2);
+  const H=Math.max(2,Math.round((CH+FT*2)/2)*2);       /* 짝수 (H.264 요구) */
+  let frameImg=null;
 
   busy=true; cancelled=false;
   window.__bgVideoExportRunning=true;window.applyBackgroundVideoLayer();
@@ -19604,11 +19620,14 @@ window.exportBackgroundVideo=async function(opt){
 
     done.catch(()=>{});
 
+    if(FR){ frameImg=document.createElement('canvas'); frameImg.width=W; frameImg.height=H; await window.__paintFrame(frameImg.getContext('2d'),W,H,S); }
     const draw=()=>{
       ctx.clearRect(0,0,W,H);
-      paintBackdrop(ctx,W,H);
-      paintVideo(ctx,vid,W,H,S);
-      try{ ctx.drawImage(overlay,0,0,W,H); }catch(_){}
+      if(frameImg){ ctx.drawImage(frameImg,0,0); ctx.save(); ctx.translate(FL,FT); ctx.beginPath(); ctx.rect(0,0,CW,CH); ctx.clip(); }
+      paintBackdrop(ctx,CW,CH);
+      paintVideo(ctx,vid,CW,CH,S);
+      try{ ctx.drawImage(overlay,0,0,CW,CH); }catch(_){}
+      if(frameImg) ctx.restore();
     };
     draw();
     vid.currentTime=0;
@@ -20083,8 +20102,12 @@ window.exportGIF=async function(opt){
   const canvas=$('canvas');
   const cw=Math.max(1,Math.round(canvas.offsetWidth||440));
   const ch=Math.max(1,Math.round(canvas.offsetHeight||440));
-  const S=Math.min(pre.w?pre.w/cw:1,1600/ch);
-  const W=Math.max(2,Math.round(cw*S)), H=Math.max(2,Math.round(ch*S));
+  const FR=(typeof window.__frameSpec==='function')?window.__frameSpec():null;
+  const TWc=cw+(FR?FR.h*2:0), THc=ch+(FR?FR.v*2:0);
+  const S=Math.min(pre.w?pre.w/TWc:1,1600/THc);
+  const FL=FR?Math.round(FR.h*S):0, FT=FR?Math.round(FR.v*S):0;
+  const CW=Math.max(2,Math.round(cw*S)), CH=Math.max(2,Math.round(ch*S));
+  const W=CW+FL*2, H=CH+FT*2;
   busy=true; cancelled=false;
   window.__bgVideoExportRunning=true; window.applyBackgroundVideoLayer();
   let overlay=null, vid=null; const opened=[]; const hidden=[];
@@ -20113,14 +20136,18 @@ window.exportGIF=async function(opt){
     const ctx=out.getContext('2d',{willReadFrequently:true});
     ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
     const gif=lib.GIFEncoder();
+    let frameImg=null;
+    if(FR){ frameImg=document.createElement('canvas'); frameImg.width=W; frameImg.height=H; await window.__paintFrame(frameImg.getContext('2d'),W,H,S); }
     /* 시각 t(ms) 장면 그리기 (영상은 미리 seek 해 둔다) */
     const paint=async(t)=>{
       ctx.clearRect(0,0,W,H);
-      paintBackdrop(ctx,W,H);
-      if(vid) paintVideo(ctx,vid,W,H,S);
+      if(frameImg){ ctx.drawImage(frameImg,0,0); ctx.save(); ctx.translate(FL,FT); ctx.beginPath(); ctx.rect(0,0,CW,CH); ctx.clip(); }
+      paintBackdrop(ctx,CW,CH);
+      if(vid) paintVideo(ctx,vid,CW,CH,S);
       if(bgAnim){ const f=await bgAnim.frame(indexAt(bgAnim.tl,t)); await window.__drawBgImageLayer(ctx,S,cw,ch,f.image); }
-      try{ ctx.drawImage(overlay,0,0,W,H); }catch(_){}
+      try{ ctx.drawImage(overlay,0,0,CW,CH); }catch(_){}
       for(const it of items){ const f=await it.a.frame(indexAt(it.a.tl,t)); window.__drawImgFrame(ctx,it.geo,S,f.image); }
+      if(frameImg) ctx.restore();
     };
     let n=0;
     /* 장면 목록 만들기: times[i] = 그 장면의 시각(ms), delays[i] = 보여 줄 시간(ms), prep(i) = 그리기 전 준비(영상 seek) */
@@ -28388,27 +28415,58 @@ function applyClasses(){
     if(chat.classList.contains('mk-skin')) all.forEach(c=>chat.classList.remove(c));
     if(canvas) canvas.classList.remove('mk-bg','mk-skin-on');
     setDyn('');
+    syncSkinBg(null,null);
     return false;
   }
   const o=opts(skin), S=SKINS[skin];
+  syncSkinBg(skin,o);
   chat.classList.add('mk-skin','mk-skin-'+skin);
   ['line','kakao','imessage'].forEach(k=>{ if(k!==skin) chat.classList.remove('mk-skin-'+k); });
   chat.classList.toggle('mk-member-colors',!!o.memberColors);
   chat.classList.toggle('mk-hide-name',!o.showName);
   chat.classList.toggle('mk-hide-av',!o.showAvatar);
-  const bgOn=!!o.bg&&!s.transparentBg;
-  chat.classList.toggle('mk-bg',bgOn);
-  if(canvas){ canvas.classList.toggle('mk-bg',bgOn); canvas.classList.add('mk-skin-on'); }
+  /* 스킨 배경은 덮어씌우지 않고 '배경 색상' 자리에 넣는다 → 그라데이션·배경 이미지·영상이 그 위에 그대로 보이고,
+     테마·배경의 배경 색상으로 바꿔도 된다 (syncSkinBg) */
+  chat.classList.remove('mk-bg');
+  if(canvas){ canvas.classList.remove('mk-bg'); canvas.classList.add('mk-skin-on'); }
   /* 색은 스타일 블록 하나에 모아 둔다 → HTML 저장에도 그대로 실린다 */
-  const bg=cssColor(o.bgColor,S.def.bgColor);
+  const bg=cssColor((o.bg&&s.colors&&s.colors.bg)||o.bgColor,S.def.bgColor);
   const dark=lum(bg)<.32;
   const meta=same(bg,S.def.bgColor)?S.meta:(dark?'rgba(255,255,255,.8)':'rgba(0,0,0,.5)');
   const name=same(bg,S.def.bgColor)?S.name_:(dark?'rgba(255,255,255,.88)':S.nameLight);
   const fs=Number(s.layout.bubbleFs)||Number(s.layout.fs)||16;
   const vars='--mk-bg:'+bg+';--mk-my:'+cssColor(o.my,S.def.my)+';--mk-my-text:'+cssColor(o.myText,S.def.myText)+';--mk-ot:'+cssColor(o.ot,S.def.ot)+';--mk-ot-text:'+cssColor(o.otText,S.def.otText)
     +';--mk-r:'+(Math.round(S.r*Math.max(.7,Math.min(1.6,fs/16))*100)/100)+'px;--mk-bmax:'+S.bmax+';--mk-fs:'+fs+'px;--mk-meta:'+meta+';--mk-name:'+name+';--mk-unread:'+(S.unread||meta)+';--mk-pill:'+S.pill+';--mk-pill-text:'+S.pillText+';';
-  setDyn('#canvas.mk-skin-on,#chat.mk-skin{'+vars+'}'+(bgOn?'body:has(>#canvas.mk-bg){background:'+bg+'!important}':''));
+  setDyn('#canvas.mk-skin-on,#chat.mk-skin{'+vars+'}');
   return true;
+}
+/* 스킨 배경색 ↔ 배경 색상(state.colors.bg)
+   스킨이 켜지면(배경 쓰기 켬) 원래 배경 색상을 맡겨 두고 스킨 색을 배경 색상에 넣는다. 스킨을 끄거나 다른 모드로 가면 돌려 놓는다.
+   켜져 있는 동안 어느 쪽에서 바꿔도(스킨 칸의 배경색 / 테마·배경의 배경 색상) 서로 맞춰진다. */
+function syncSkinBg(skin,o){
+  const s=ST(), lay=L(); if(!s||!s.colors) return;
+  const want=!!(skin&&o&&o.bg);
+  const applied=lay.msgSkinPrevBg!=null;
+  let changed=false;
+  if(want&&!applied){
+    lay.msgSkinPrevBg=s.colors.bg;
+    s.colors.bg=cssColor(o.bgColor,SKINS[skin].def.bgColor);
+    lay.msgSkinBgShown=s.colors.bg; lay.msgSkinBgFor=skin; changed=true;
+  }else if(want&&applied){
+    if(lay.msgSkinBgFor!==skin){ s.colors.bg=cssColor(o.bgColor,SKINS[skin].def.bgColor); lay.msgSkinBgFor=skin; changed=true; }
+    else if(!same(o.bgColor,lay.msgSkinBgShown)){ s.colors.bg=cssColor(o.bgColor,SKINS[skin].def.bgColor); changed=true; }
+    else if(!same(s.colors.bg,lay.msgSkinBgShown)){
+      const all=lay.msgSkinOpts||(lay.msgSkinOpts={}); (all[skin]||(all[skin]={})).bgColor=s.colors.bg;
+    }
+    lay.msgSkinBgShown=s.colors.bg;
+  }else if(!want&&applied){
+    s.colors.bg=lay.msgSkinPrevBg; delete lay.msgSkinPrevBg; delete lay.msgSkinBgShown; delete lay.msgSkinBgFor; changed=true;
+  }
+  if(changed){
+    safe(()=>{ if(typeof refreshColorRows==='function') refreshColorRows(); });
+    /* 배경색은 그리기 도중 이미 칠해졌을 수 있어 한 번 더 그린다 (바뀐 게 없으면 다시 안 불리므로 반복되지 않음) */
+    setTimeout(()=>safe(()=>window.renderPreview()),0);
+  }
 }
 function setDyn(txt){ if(txt===lastDyn) return; lastDyn=txt; const el=$('moko-msg-skin-dyn'); if(el) el.textContent=txt; }
 
@@ -28649,7 +28707,7 @@ function buildDetail(skin){
   const set=(k)=>(v)=>setOpt(skin,k,v);
 
   detail.appendChild(sub('배경'));
-  detail.appendChild(toggleRow(S.name+' 배경 쓰기','끄면 테마·배경에서 고른 배경이 보여요',o.bg,v=>{ setOpt(skin,'bg',v); }));
+  detail.appendChild(toggleRow(S.name+' 배경 쓰기','켜면 이 색이 배경 색상이 돼요 (그라데이션·배경 이미지는 그 위에) · 끄면 원래 배경 색상으로',o.bg,v=>{ setOpt(skin,'bg',v); }));
   const bgRow=el('div','mk-skin-colors mk-skin-sub'); bgRow.dataset.k='bg';
   bgRow.appendChild(colorField('배경색',o.bgColor,set('bgColor')));
   detail.appendChild(bgRow);
@@ -31437,12 +31495,15 @@ function install(){
     r.innerHTML='<img alt="" id="gradClipThumb"><label class="btn sm bg-upload-btn" id="gradClipPick">↑ 사진 넣기<input accept="image/*" hidden type="file" id="gradClipFile"></label>'
       +'<button class="btn sm danger-ghost" type="button" id="gradClipClear">지우기</button><span class="gc-txt" id="gradClipTxt"></span>'
       +'<div class="colorgrid" id="gradClipCtrls">'
+      +'<div class="field" style="grid-column:1/-1"><label class="lb">사진 불투명도</label><div class="rangewrap"><input id="gcOp" type="range" min="0" max="100" step="1" value="100"><span class="val" id="gcOpV">100%</span></div></div>'
       +'<div class="field" style="grid-column:1/-1"><label class="lb">이미지 크기</label><div class="rangewrap"><input id="gcSize" type="range" min="40" max="600" step="1" value="100"><span class="val" id="gcSizeV">100%</span></div></div>'
       +'<div class="field"><label class="lb">가로 위치</label><div class="rangewrap"><input id="gcX" type="range" min="-800" max="800" step="1" value="0"><span class="val" id="gcXV">0px</span></div></div>'
       +'<div class="field"><label class="lb">세로 위치</label><div class="rangewrap"><input id="gcY" type="range" min="-800" max="800" step="1" value="0"><span class="val" id="gcYV">0px</span></div></div>'
       +'</div>';
     clipField.appendChild(r);
     /* 배경 이미지 칸의 크기·위치와 같은 값 (어느 쪽에서 바꿔도 같이 움직임) */
+    $('gcOp').addEventListener('input',e=>{ safe(()=>setGradient('clipOp',e.target.value)); const v=$('gcOpV'); if(v) v.textContent=Math.round(e.target.value)+'%'; });
+    safe(()=>enhanceRange('gcOp','gcOpV',{min:0,max:100,step:1,nudge:5,suffix:'%'}));
     [['gcSize','gcSizeV','size',{min:40,max:600,step:1,nudge:10}],['gcX','gcXV','x',{min:-800,max:800,step:1,nudge:10}],['gcY','gcYV','y',{min:-800,max:800,step:1,nudge:10}]].forEach(([id,vid,key,o])=>{
       $(id).addEventListener('input',e=>{ safe(()=>setBackgroundImageValue(key,e.target.value)); });
       safe(()=>enhanceRange(id,vid,o));
@@ -31467,7 +31528,7 @@ function sync(){
     const t=$('gradClipTxt'); if(t) t.textContent=has?'배경 이미지와 같은 사진이에요':'흐려지게 할 사진을 넣어 주세요';
     const cc=$('gradClipCtrls'); if(cc) cc.classList.toggle('on',has);
     if(has){
-      [['gcSize','gcSizeV',Number(b.size)||100,'%'],['gcX','gcXV',Number(b.offsetX)||0,'px'],['gcY','gcYV',Number(b.offsetY)||0,'px']].forEach(([id,vid,v,u])=>{
+      [['gcOp','gcOpV',(state.gradient&&state.gradient.clipOp!=null)?Number(state.gradient.clipOp):100,'%'],['gcSize','gcSizeV',Number(b.size)||100,'%'],['gcX','gcXV',Number(b.offsetX)||0,'px'],['gcY','gcYV',Number(b.offsetY)||0,'px']].forEach(([id,vid,v,u])=>{
         const el=$(id); if(el&&document.activeElement!==el) el.value=v;
         const vv=$(vid); if(vv) vv.textContent=v+u;
         const num=document.querySelector('.stepper input[data-stepper-for="'+id+'"]'); if(num&&document.activeElement!==num) num.value=v;
@@ -31485,6 +31546,232 @@ if(typeof prevU==='function') window.updateBackgroundImageControls=function(){ c
 safe(sync);
 document.addEventListener('DOMContentLoaded',()=>safe(sync));
 setTimeout(()=>safe(sync),700);
+})();
+</script>
+<style id="moko-outer-frame-style">
+#frameLayer{position:absolute;left:0;top:0;z-index:0;pointer-events:none;display:none}
+#frameLayer.on{display:block}
+#frameAccPanel{display:none;padding:8px 0 4px}
+#frameAccPanel.open{display:block}
+#frameAccPanel .field{margin:0 0 10px}
+#frameAccPanel .colorgrid{margin-bottom:10px}
+#frameAccPanel .fr-img-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#frameAccPanel .fr-img-row img{width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#EAEAEC);display:none}
+#frameAccPanel .fr-img-row img.on{display:block}
+#frameAccPanel .fr-sub{display:none}
+#frameAccPanel .fr-sub.on{display:block}
+#frameAccPanel .fr-sub.on.colorgrid{display:grid}
+#frameAccPanel .toggle{margin:4px 0 10px}
+</style>
+<script id="moko-outer-frame">
+/* ===================================================================
+   추가 여백 — 캔버스(여백 포함) 바깥에 한 겹 더 까는 여백
+   · 색 / 사진 / 그라데이션. 사진 + 그라데이션이면 그라데이션이 사진 위로 (진하기 조절),
+     '이미지 클리핑'을 켜면 사진이 그라데이션 방향으로 흐려진다.
+   · 미리보기와 저장(PNG·복사·PDF·움짤·영상)은 같은 그리기 함수(paintFrame)를 쓴다.
+   · state.frame 에 저장 (프로젝트 파일에 담김, 테마엔 안 담김)
+   =================================================================== */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const safe=fn=>{ try{ return fn(); }catch(e){ try{ console.warn('[frame]',e); }catch(_){} } };
+const DEF={on:false,v:32,h:32,img:'',imgSize:100,imgX:0,imgY:0,grad:false,gradAngle:180,gradMid:50,gradOp:60,clip:false,clipOp:100};
+function F(){ if(!state.frame||typeof state.frame!=='object') state.frame={}; for(const k in DEF) if(!(k in state.frame)) state.frame[k]=DEF[k]; return state.frame; }
+function colorsDefault(){ const c=state.colors; if(!c.frameBg) c.frameBg='#FFFFFF'; if(!c.frameFrom) c.frameFrom='#F3D1DC'; if(!c.frameTo) c.frameTo='#C9D6EE'; }
+safe(()=>{ F(); colorsDefault(); });
+/* 프로젝트 파일에 담기 */
+safe(()=>{ if(typeof SNAP_KEYS!=='undefined'&&Array.isArray(SNAP_KEYS)&&!SNAP_KEYS.includes('frame')) SNAP_KEYS.push('frame'); });
+safe(()=>{
+  const prev=window.applyProject;
+  if(typeof prev==='function') window.applyProject=function(d){
+    const r=prev.apply(this,arguments);
+    safe(()=>{ state.frame=Object.assign({},DEF,(d&&d.frame&&typeof d.frame==='object')?JSON.parse(JSON.stringify(d.frame)):{}); colorsDefault(); syncUI(); });
+    return r;
+  };
+});
+
+function spec(){
+  const f=F();
+  if(!f.on||state.transparentBg) return null;
+  const v=Math.max(0,Math.min(400,Number(f.v)||0)), h=Math.max(0,Math.min(400,Number(f.h)||0));
+  if(!v&&!h) return null;
+  return {v,h,f};
+}
+window.__frameSpec=spec;
+
+const imgCache=new Map();
+function loadImg(src){
+  if(!src) return Promise.resolve(null);
+  if(imgCache.has(src)) return imgCache.get(src);
+  const p=new Promise(res=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; });
+  imgCache.set(src,p); return p;
+}
+/* CSS linear-gradient 와 같은 기하 (0deg=아래→위, 시계 방향) */
+function lin(ctx,W,H,ang){
+  const th=(((Number(ang)||0)%360)+360)%360*Math.PI/180, dx=Math.sin(th), dy=-Math.cos(th);
+  const L=Math.abs(W*dx)+Math.abs(H*dy), cx=W/2, cy=H/2;
+  return ctx.createLinearGradient(cx-dx*L/2,cy-dy*L/2,cx+dx*L/2,cy+dy*L/2);
+}
+function stops(f){ const mid=Math.max(5,Math.min(95,Number(f.gradMid)||50)); return [Math.max(0,mid-35)/100,Math.min(100,mid+35)/100]; }
+/* W×H 전체(바깥 여백 포함)를 칠한다. s = CSS px 하나가 몇 픽셀인지 */
+async function paintFrame(ctx,W,H,s){
+  const sp=spec(); if(!sp) return;
+  const f=sp.f, c=state.colors;
+  const img=f.img?await loadImg(f.img):null;
+  ctx.save();
+  ctx.fillStyle=c.frameBg||'#FFFFFF'; ctx.fillRect(0,0,W,H);
+  const [a,b]=stops(f);
+  const gradFill=(cx)=>{ const g=lin(cx,W,H,f.gradAngle); g.addColorStop(a,c.frameFrom||'#F3D1DC'); g.addColorStop(b,c.frameTo||'#C9D6EE'); return g; };
+  const drawImg=(cx)=>{
+    const iw=img.naturalWidth||1, ih=img.naturalHeight||1;
+    const r=Math.max(W/iw,H/ih)*Math.max(.2,(Number(f.imgSize)||100)/100);
+    const dw=iw*r, dh=ih*r;
+    cx.drawImage(img,(W-dw)/2+(Number(f.imgX)||0)*s,(H-dh)/2+(Number(f.imgY)||0)*s,dw,dh);
+  };
+  if(img&&f.grad&&f.clip){
+    ctx.fillStyle=gradFill(ctx); ctx.fillRect(0,0,W,H);
+    const t=document.createElement('canvas'); t.width=Math.max(1,Math.round(W)); t.height=Math.max(1,Math.round(H));
+    const tc=t.getContext('2d'); drawImg(tc);
+    const m=lin(tc,W,H,f.gradAngle); m.addColorStop(a,'rgba(0,0,0,1)'); m.addColorStop(b,'rgba(0,0,0,0)');
+    tc.globalCompositeOperation='destination-in'; tc.fillStyle=m; tc.fillRect(0,0,W,H);
+    ctx.globalAlpha=Math.max(0,Math.min(1,(f.clipOp==null?100:Number(f.clipOp))/100)); ctx.drawImage(t,0,0); ctx.globalAlpha=1;
+  }else{
+    if(img) drawImg(ctx);
+    if(f.grad){ ctx.globalAlpha=img?Math.max(0,Math.min(1,(Number(f.gradOp)||0)/100)):1; ctx.fillStyle=gradFill(ctx); ctx.fillRect(0,0,W,H); ctx.globalAlpha=1; }
+  }
+  ctx.restore();
+}
+window.__paintFrame=paintFrame;
+/* 저장 결과(캔버스 PNG)에 바깥 여백을 두른다 */
+window.__applyFrameToResult=async function(res){
+  const sp=spec();
+  if(!sp||!res||!res.blob||window.__frameSuppress) return res;
+  try{
+    const bm=await createImageBitmap(res.blob);
+    const s=Number(res.scale)||(bm.width/Math.max(1,$('canvas').offsetWidth));
+    const L=Math.round(sp.h*s), T=Math.round(sp.v*s);
+    const out=document.createElement('canvas'); out.width=bm.width+L*2; out.height=bm.height+T*2;
+    const ctx=out.getContext('2d');
+    await paintFrame(ctx,out.width,out.height,s);
+    ctx.drawImage(bm,L,T);
+    try{ bm.close(); }catch(_){}
+    const blob=await new Promise(r=>out.toBlob(r,'image/png'));
+    return blob?Object.assign({},res,{blob}):res;
+  }catch(e){ console.warn('[frame] export',e); return res; }
+};
+
+/* ---------- 미리보기 ---------- */
+let drawTok=0;
+function layer(){
+  let c=$('frameLayer');
+  if(!c){ const wrap=$('canvasFit'); if(!wrap) return null; c=document.createElement('canvas'); c.id='frameLayer'; wrap.insertBefore(c,wrap.firstChild); }
+  return c;
+}
+function applyPreview(){
+  const c=layer(); const canvas=$('canvas'), wrap=$('canvasFit'), stage=$('stageEl');
+  if(!c||!canvas||!wrap) return;
+  const sp=spec();
+  if(!sp){ c.classList.remove('on'); canvas.style.zIndex=''; return; }
+  const cw=canvas.offsetWidth, ch=canvas.offsetHeight; if(!cw||!ch) return;
+  let sc=1; try{ const m=new DOMMatrixReadOnly(getComputedStyle(canvas).transform); sc=m.a||1; }catch(_){}
+  const TW=cw+sp.h*2, TH=ch+sp.v*2;
+  const avail=stage?Math.max(40,stage.clientWidth-8):Infinity;
+  let zoom=1; try{ zoom=normalizedPreviewZoom(state.previewZoom); }catch(_){}
+  if(zoom===1&&TW*sc>avail){ sc=Math.max(.002,avail/TW); canvas.style.transform=Math.abs(sc-1)>0.0001?'scale('+sc+')':'none'; canvas.style.transformOrigin='top left'; }
+  wrap.style.width=Math.max(1,Math.round(TW*sc))+'px';
+  wrap.style.height=Math.max(1,Math.round(TH*sc))+'px';
+  canvas.style.marginLeft=(sp.h*sc)+'px'; canvas.style.marginTop=(sp.v*sc)+'px';
+  canvas.style.position='relative'; canvas.style.zIndex='1';
+  c.classList.add('on');
+  c.style.width=(TW*sc)+'px'; c.style.height=(TH*sc)+'px';
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  const pw=Math.max(1,Math.round(TW*sc*dpr)), ph=Math.max(1,Math.round(TH*sc*dpr));
+  const tok=++drawTok;
+  const off=document.createElement('canvas'); off.width=pw; off.height=ph;
+  paintFrame(off.getContext('2d'),pw,ph,sc*dpr).then(()=>{
+    if(tok!==drawTok) return;
+    if(c.width!==pw) c.width=pw; if(c.height!==ph) c.height=ph;
+    const x=c.getContext('2d'); x.clearRect(0,0,pw,ph); x.drawImage(off,0,0);
+  });
+}
+window.__applyFramePreview=applyPreview;
+safe(()=>{
+  const prev=window.fitPreview;
+  if(typeof prev==='function') window.fitPreview=function(){ const r=prev.apply(this,arguments); safe(applyPreview); return r; };
+});
+safe(()=>{
+  const prev=window.renderPreview;
+  if(typeof prev==='function') window.renderPreview=function(){ const r=prev.apply(this,arguments); safe(()=>{ if(typeof window.fitPreview==='function') window.fitPreview(); }); safe(syncUI); return r; };
+});
+
+/* ---------- 설정 칸 (테마·배경 > 배경 묶음 맨 아래) ---------- */
+let built=false;
+function set(k,v){ F()[k]=v; safe(()=>{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }); syncUI(); safe(()=>window.renderPreview()); }
+function range(id,label,min,max,val,unit,key,nudge){
+  return '<div class="field"><label class="lb">'+label+'</label><div class="rangewrap"><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="1" value="'+val+'"><span class="val" id="'+id+'V">'+val+unit+'</span></div></div>';
+}
+function build(){
+  if(built) return true;
+  const stack=$('backgroundToggleStack'); if(!stack) return false;
+  const f=F(); colorsDefault();
+  const row=document.createElement('div'); row.className='field'; row.id='frameToggleField';
+  row.innerHTML='<div class="toggle"><div class="t-lb">추가 여백<span>캔버스 바깥에 한 겹 더 · 색·사진·그라데이션</span></div><label class="sw"><input id="frameOn" type="checkbox"><span class="track"></span></label></div>';
+  const p=document.createElement('div'); p.id='frameAccPanel';
+  p.innerHTML='<div class="colorgrid">'+range('frV','위·아래 여백',0,300,f.v,'px')+range('frH','양옆 여백',0,300,f.h,'px')+'</div>'
+    +'<div class="field"><label class="lb">여백 색</label><div class="colorrow" data-color="frameBg"></div></div>'
+    +'<div class="field"><label class="lb">사진</label><div class="fr-img-row"><img alt="" id="frImgThumb"><label class="btn sm bg-upload-btn" id="frImgPick">↑ 사진 넣기<input accept="image/*" hidden type="file" id="frImgFile"></label><button class="btn sm danger-ghost" type="button" id="frImgClear">지우기</button></div></div>'
+    +'<div class="fr-sub colorgrid" id="frImgCtrls">'+range('frImgSize','사진 크기',40,600,f.imgSize,'%')+'<div></div>'+range('frImgX','가로 위치',-800,800,f.imgX,'px')+range('frImgY','세로 위치',-800,800,f.imgY,'px')+'</div>'
+    +'<div class="toggle"><div class="t-lb">그라데이션<span>사진이 있으면 사진 위로 깔려요</span></div><label class="sw"><input id="frGradOn" type="checkbox"><span class="track"></span></label></div>'
+    +'<div class="fr-sub" id="frGradCtrls"><div class="colorgrid"><div class="field" style="margin:0"><label class="lb">시작 색</label><div class="colorrow" data-color="frameFrom"></div></div><div class="field" style="margin:0"><label class="lb">끝 색</label><div class="colorrow" data-color="frameTo"></div></div></div>'
+    +'<div class="colorgrid">'+range('frGradAngle','각도',0,360,f.gradAngle,'°')+range('frGradMid','경계 위치',10,90,f.gradMid,'%')+'</div>'
+    +'<div class="fr-sub" id="frGradOpWrap">'+range('frGradOp','그라데이션 진하기',0,100,f.gradOp,'%')+'</div>'
+    +'<div class="fr-sub" id="frClipWrap"><div class="toggle"><div class="t-lb">이미지 클리핑<span>사진이 시작 쪽에 보이고 끝 색 쪽으로 흐려져요</span></div><label class="sw"><input id="frClipOn" type="checkbox"><span class="track"></span></label></div>'
+    +'<div class="fr-sub" id="frClipOpWrap">'+range('frClipOp','사진 불투명도',0,100,f.clipOp,'%')+'</div></div>'
+    +'</div>';
+  stack.appendChild(row); stack.appendChild(p);
+  safe(()=>p.querySelectorAll('.colorrow').forEach(r=>buildColorRow(r)));
+  $('frameOn').addEventListener('change',e=>set('on',e.target.checked));
+  $('frGradOn').addEventListener('change',e=>set('grad',e.target.checked));
+  $('frClipOn').addEventListener('change',e=>set('clip',e.target.checked));
+  [['frV','v',0,300,'px',4],['frH','h',0,300,'px',4],['frImgSize','imgSize',40,600,'%',10],['frImgX','imgX',-800,800,'px',10],['frImgY','imgY',-800,800,'px',10],
+   ['frGradAngle','gradAngle',0,360,'°',5],['frGradMid','gradMid',10,90,'%',1],['frGradOp','gradOp',0,100,'%',5],['frClipOp','clipOp',0,100,'%',5]].forEach(([id,key,min,max,u,nudge])=>{
+    $(id).addEventListener('input',e=>{ const n=Math.max(min,Math.min(max,parseFloat(e.target.value)||0)); F()[key]=n; const vv=$(id+'V'); if(vv) vv.textContent=n+u; safe(()=>window.renderPreview()); safe(()=>{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }); });
+    safe(()=>enhanceRange(id,id+'V',{min,max,step:1,nudge,suffix:u}));
+  });
+  $('frImgFile').addEventListener('change',e=>{
+    const file=e.target.files&&e.target.files[0]; if(!file) return;
+    const r=new FileReader(); r.onload=()=>{ F().img=r.result; set('img',r.result); }; r.readAsDataURL(file);
+    try{ e.target.value=''; }catch(_){}
+  });
+  $('frImgClear').addEventListener('click',()=>set('img',''));
+  built=true; return true;
+}
+function syncUI(){
+  if(!build()) return;
+  const f=F();
+  $('frameOn').checked=!!f.on;
+  $('frameAccPanel').classList.toggle('open',!!f.on);
+  const has=!!f.img;
+  const th=$('frImgThumb'); if(has){ if(th.getAttribute('src')!==f.img) th.src=f.img; th.classList.add('on'); } else th.classList.remove('on');
+  const pick=$('frImgPick'); if(pick&&pick.firstChild) pick.firstChild.textContent=has?'↑ 사진 바꾸기':'↑ 사진 넣기';
+  $('frImgClear').style.display=has?'':'none';
+  $('frImgCtrls').classList.toggle('on',has);
+  $('frGradOn').checked=!!f.grad;
+  $('frGradCtrls').classList.toggle('on',!!f.grad);
+  $('frClipWrap').classList.toggle('on',has&&!!f.grad);
+  $('frClipOn').checked=!!f.clip;
+  $('frGradOpWrap').classList.toggle('on',has&&!!f.grad&&!f.clip);
+  $('frClipOpWrap').classList.toggle('on',has&&!!f.grad&&!!f.clip);
+  [['frV','v','px'],['frH','h','px'],['frImgSize','imgSize','%'],['frImgX','imgX','px'],['frImgY','imgY','px'],['frGradAngle','gradAngle','°'],['frGradMid','gradMid','%'],['frGradOp','gradOp','%'],['frClipOp','clipOp','%']].forEach(([id,k,u])=>{
+    const el=$(id); if(!el||document.activeElement===el) return; el.value=f[k];
+    const vv=$(id+'V'); if(vv) vv.textContent=f[k]+u;
+    const num=document.querySelector('.stepper input[data-stepper-for="'+id+'"]'); if(num&&document.activeElement!==num) num.value=f[k];
+  });
+}
+window.__syncFrameUI=syncUI;
+safe(syncUI);
+document.addEventListener('DOMContentLoaded',()=>safe(syncUI));
+setTimeout(()=>safe(()=>{ syncUI(); applyPreview(); }),700);
 })();
 </script>
 </body>
