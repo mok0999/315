@@ -20369,6 +20369,45 @@ window.__setGifPreset=function(v){
   if(!GIF_PRESETS[v]) return; setGifPresetPref(v);
   ['bgiGifPreset','msgGifPreset','bgvGifPreset'].forEach(id=>{ const el=$(id); if(el&&el.value!==v) el.value=v; });
 };
+/* 저장 메뉴에서 누르면: 크기 고르는 작은 창 → 누른 크기로 바로 저장 (고른 크기는 기억) */
+function openGifPicker(){
+  let el=$('mokoGifPick');
+  if(!el){
+    el=document.createElement('div'); el.id='mokoGifPick';
+    el.innerHTML='<div class="mgp"><strong>움짤(GIF) 크기</strong><em>소리 없이 반복 · 크게 할수록 용량도 커져요</em><div class="mgp-list"></div><button type="button" class="mgp-cancel">닫기</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click',e=>{ if(e.target===el) el.classList.remove('show'); });
+    el.querySelector('.mgp-cancel').onclick=()=>el.classList.remove('show');
+    const st=document.createElement('style'); st.textContent=
+      '#mokoGifPick{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:rgba(28,29,33,.28);padding:20px}'
+      +'#mokoGifPick.show{display:flex}'
+      +'#mokoGifPick .mgp{width:min(320px,100%);padding:18px;border-radius:18px;background:var(--panel,#fff);color:var(--ink,#424448);box-shadow:0 20px 60px rgba(28,29,33,.3)}'
+      +'#mokoGifPick strong{display:block;font-size:15px;margin-bottom:3px}'
+      +'#mokoGifPick em{display:block;font-style:normal;font-size:11.5px;color:var(--muted,#909096);margin-bottom:12px}'
+      +'#mokoGifPick .mgp-list{display:grid;gap:6px;margin-bottom:10px}'
+      +'#mokoGifPick .mgp-list button{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:11px;border:1px solid var(--line,#EAEAEC);background:#fff;color:inherit;font:600 13px/1.2 inherit;cursor:pointer;text-align:left}'
+      +'#mokoGifPick .mgp-list button small{font-weight:500;color:var(--muted,#909096);font-size:11.5px}'
+      +'#mokoGifPick .mgp-list button.cur{border-color:var(--accent,#424448);box-shadow:0 0 0 2px rgba(66,68,72,.12)}'
+      +'#mokoGifPick .mgp-cancel{width:100%;padding:9px;border-radius:10px;border:1px solid var(--line,#EAEAEC);background:var(--panel-2,#F4F4F5);color:inherit;font:700 12.5px/1 inherit;cursor:pointer}';
+    document.head.appendChild(st);
+  }
+  const canvas=$('canvas'); const cw=Math.round(canvas.offsetWidth||440), ch=Math.round(canvas.offsetHeight||440);
+  const FR=(typeof window.__frameSpec==='function')?window.__frameSpec():null;
+  const TW=cw+(FR?FR.h*2:0), TH=ch+(FR?FR.v*2:0);
+  const ex=(typeof getExportScale==='function'&&getExportScale())||1;
+  const size=k=>{ const p=GIF_PRESETS[k]; let w=p.w?p.w/TW:(p.scale==='export'?ex:p.scale); w=Math.max(.05,Math.min(w,Math.sqrt(6000000/(TW*TH)),6000/TH)); return Math.round(TW*w)+'×'+Math.round(TH*w); };
+  const opts=[['orig','미리보기 크기 (1×)'],['x15','1.5×'],['x2','2×'],['export','저장 배율 ('+ex+'×)'],['light','가볍게'],['normal','보통']];
+  const cur=gifPresetPref();
+  const list=el.querySelector('.mgp-list'); list.innerHTML='';
+  opts.forEach(([k,label])=>{
+    const b=document.createElement('button'); b.type='button'; if(k===cur) b.className='cur';
+    b.innerHTML='<span>'+label+'</span><small>'+size(k)+'</small>';
+    b.onclick=()=>{ el.classList.remove('show'); window.__setGifPreset(k); window.exportGIF({preset:k}); };
+    list.appendChild(b);
+  });
+  el.classList.add('show');
+}
+window.openGifPicker=openGifPicker;
 function gifPresetLabel(){
   const k=gifPresetPref(), ex=(typeof getExportScale==='function'&&getExportScale())||1;
   return {orig:'미리보기 크기',x15:'1.5배',x2:'2배',export:'저장 배율 '+ex+'배',light:'320px',normal:'480px',sharp:'640px'}[k]||'미리보기 크기';
@@ -20506,7 +20545,8 @@ setTimeout(installButton,600);
     const g=document.createElement('button');
     g.type='button'; g.className='msm-item'; g.dataset.mokoGif='1';
     g.innerHTML='🎞️ 움짤(GIF)로 저장<small>소리 없이 반복 · '+gifPresetLabel()+'</small>';
-    g.onclick=()=>{ menu.hidden=true; window.exportGIF({}); };
+    g.innerHTML='🎞️ 움짤(GIF)로 저장<small>소리 없이 반복 · 크기 고르기</small>';
+    g.onclick=()=>{ menu.hidden=true; openGifPicker(); };
     if(after) after.after(g);
     else{ const first=menu.querySelector('.msm-item'); if(first) first.after(g); else menu.appendChild(g); }
   }
@@ -20547,7 +20587,7 @@ setTimeout(installButton,600);
           const closeBtn=box.querySelector('[data-action="close"]');
           const g=document.createElement('button');
           g.type='button'; g.dataset.mokoGif='1'; g.textContent='🎞️ 움짤(GIF)로 저장';
-          g.onclick=ev=>{ ev.stopPropagation(); if(closeBtn) closeBtn.click(); window.exportGIF({}); };
+          g.onclick=ev=>{ ev.stopPropagation(); if(closeBtn) closeBtn.click(); openGifPicker(); };
           const after=box.querySelector('[data-moko-vid]')||box.querySelector('[data-action="save"]');
           if(after) after.after(g); else if(closeBtn) box.insertBefore(g,closeBtn); else box.appendChild(g);
         }
