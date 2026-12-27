@@ -20001,7 +20001,12 @@ async function loadGifuct(){
   gifuct=await import('https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm');
   return gifuct;
 }
-const GIF_PRESETS={ light:{w:320,fps:10}, normal:{w:480,fps:12}, sharp:{w:640,fps:15}, orig:{w:0,fps:15} };
+/* 기본은 미리보기 크기(1배). 배율(1.5·2배, 또는 이미지 저장 배율)로도, 가로 폭 고정(가볍게)으로도 */
+const GIF_PRESETS={ orig:{scale:1,fps:15}, x15:{scale:1.5,fps:15}, x2:{scale:2,fps:15},
+  export:{scale:'export',fps:15}, light:{w:320,fps:10}, normal:{w:480,fps:12}, sharp:{w:640,fps:15} };
+/* 고른 크기 기억 (다음에도 그대로) */
+function gifPresetPref(){ try{ return localStorage.getItem('moko.gifPreset')||'orig'; }catch(_){ return 'orig'; } }
+function setGifPresetPref(v){ try{ localStorage.setItem('moko.gifPreset',v); }catch(_){} }
 const GIF_MAX_FRAMES=400;
 /* 브라우저와 똑같이: 0~10ms 딜레이는 100ms 로 재생된다 */
 const normDelay=ms=>{ ms=Math.round(Number(ms)||0); return ms<=10?100:ms; };
@@ -20160,13 +20165,16 @@ window.exportGIF=async function(opt){
   if(busy) return;
   const kind=gifSourceKind();
   if(!kind){ alert('움직이는 게 없어요.\n움짤(GIF)을 사진이나 배경 이미지로 넣거나, 「영상 배경」에 영상을 넣어 주세요.'); return; }
-  const pre=GIF_PRESETS[opt&&opt.preset]||GIF_PRESETS.normal;
+  const preKey=(opt&&opt.preset&&GIF_PRESETS[opt.preset])?opt.preset:gifPresetPref();
+  const pre=GIF_PRESETS[preKey]||GIF_PRESETS.orig;
   const canvas=$('canvas');
   const cw=Math.max(1,Math.round(canvas.offsetWidth||440));
   const ch=Math.max(1,Math.round(canvas.offsetHeight||440));
   const FR=(typeof window.__frameSpec==='function')?window.__frameSpec():null;
   const TWc=cw+(FR?FR.h*2:0), THc=ch+(FR?FR.v*2:0);
-  const S=Math.min(pre.w?pre.w/TWc:1,1600/THc);
+  let want=pre.w?pre.w/TWc:(pre.scale==='export'?((typeof getExportScale==='function'&&getExportScale())||1):pre.scale);
+  /* 한 장이 너무 커지면(약 600만 화소·세로 6000px 넘게) 브라우저가 못 버틴다 → 그 안으로 줄임 */
+  const S=Math.max(.05,Math.min(want,Math.sqrt(6000000/(TWc*THc)),6000/THc));
   const FL=FR?Math.round(FR.h*S):0, FT=FR?Math.round(FR.v*S):0;
   const CW=Math.max(2,Math.round(cw*S)), CH=Math.max(2,Math.round(ch*S));
   const W=CW+FL*2, H=CH+FT*2;
@@ -20349,11 +20357,25 @@ window.exportBackgroundGIF=window.exportGIF;
 
 /* 배경 이미지 칸에 움짤 저장 줄 (움짤일 때만 보임) */
 function gifRowHTML(id){
+  const cur=gifPresetPref();
+  const ex=(typeof getExportScale==='function'&&getExportScale())||1;
+  const opts=[['orig','미리보기 크기 (1×)'],['x15','1.5×'],['x2','2×'],['export','저장 배율 ('+ex+'×)'],['light','가볍게 320px'],['normal','보통 480px']];
   return '<button class="btn sm" id="'+id+'Btn" type="button" title="소리 없는 반복 움짤">🎞️ 움짤(GIF)로 저장</button>'
-    +'<select id="'+id+'Preset" title="움짤 크기"><option value="light">가볍게 320px</option><option value="normal" selected>보통 480px</option>'
-    +'<option value="sharp">선명 640px</option><option value="orig">미리보기 크기</option></select>';
+    +'<select id="'+id+'Preset" title="움짤 크기" onchange="window.__setGifPreset&&window.__setGifPreset(this.value)">'
+    +opts.map(o=>'<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+}
+/* 어느 칸에서 바꿔도 다른 칸·저장 메뉴가 같은 크기로 */
+window.__setGifPreset=function(v){
+  if(!GIF_PRESETS[v]) return; setGifPresetPref(v);
+  ['bgiGifPreset','msgGifPreset','bgvGifPreset'].forEach(id=>{ const el=$(id); if(el&&el.value!==v) el.value=v; });
+};
+function gifPresetLabel(){
+  const k=gifPresetPref(), ex=(typeof getExportScale==='function'&&getExportScale())||1;
+  return {orig:'미리보기 크기',x15:'1.5배',x2:'2배',export:'저장 배율 '+ex+'배',light:'320px',normal:'480px',sharp:'640px'}[k]||'미리보기 크기';
 }
 function syncGifRow(){
+  try{ const ex=(typeof getExportScale==='function'&&getExportScale())||1;
+    ['bgiGifPreset','msgGifPreset','bgvGifPreset'].forEach(id=>{ const el=$(id); const o=el&&el.querySelector('option[value="export"]'); if(o) o.textContent='저장 배율 ('+ex+'×)'; }); }catch(_){}
   const wrap=$('bgImgPreviewWrap');
   let row=$('bgiGifRow');
   if(!row&&wrap){
@@ -20483,8 +20505,8 @@ setTimeout(installButton,600);
     if(!gifSourceKind()||menu.querySelector('[data-moko-gif]')) return;
     const g=document.createElement('button');
     g.type='button'; g.className='msm-item'; g.dataset.mokoGif='1';
-    g.innerHTML='🎞️ 움짤(GIF)로 저장<small>소리 없이 반복 · 480px</small>';
-    g.onclick=()=>{ menu.hidden=true; window.exportGIF({preset:'normal'}); };
+    g.innerHTML='🎞️ 움짤(GIF)로 저장<small>소리 없이 반복 · '+gifPresetLabel()+'</small>';
+    g.onclick=()=>{ menu.hidden=true; window.exportGIF({}); };
     if(after) after.after(g);
     else{ const first=menu.querySelector('.msm-item'); if(first) first.after(g); else menu.appendChild(g); }
   }
@@ -20525,7 +20547,7 @@ setTimeout(installButton,600);
           const closeBtn=box.querySelector('[data-action="close"]');
           const g=document.createElement('button');
           g.type='button'; g.dataset.mokoGif='1'; g.textContent='🎞️ 움짤(GIF)로 저장';
-          g.onclick=ev=>{ ev.stopPropagation(); if(closeBtn) closeBtn.click(); window.exportGIF({preset:'normal'}); };
+          g.onclick=ev=>{ ev.stopPropagation(); if(closeBtn) closeBtn.click(); window.exportGIF({}); };
           const after=box.querySelector('[data-moko-vid]')||box.querySelector('[data-action="save"]');
           if(after) after.after(g); else if(closeBtn) box.insertBefore(g,closeBtn); else box.appendChild(g);
         }
