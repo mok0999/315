@@ -8440,7 +8440,7 @@ function applyProject(d){
   if(Array.isArray(d.messages)) state.messages=d.messages;
   if(Array.isArray(d.stickers)) state.stickers=d.stickers;
   ['mode','shape','meId','bubbleTheme'].forEach(k=>{ if(typeof d[k]==='string') state[k]=d[k]; });
-  state.parenMode=(d.parenMode==='small'||d.parenMode==='hide')?d.parenMode:'';
+  state.parenMode=['small','hide','both'].includes(d.parenMode)?d.parenMode:'';
   ['showProfile','hideNames','showMyIdentity','parenOn','transparentBg','autoQuoteBubble','stripSpeakerName','stripQuoteMarks'].forEach(k=>{ if(typeof d[k]==='boolean') state[k]=d[k]; });
   ['export','backgroundImage','credit','pageNum','gradient','colors','layout'].forEach(k=>{
     if(d[k]&&typeof d[k]==='object'){
@@ -31372,12 +31372,14 @@ window.__mkKeepSpaces=function(root){
     const mk=(id,label,title)=>{ const d=document.createElement('div'); d.className='toggle compact'; d.title=title;
       d.innerHTML='<div class="t-lb">'+label+'</div><label class="sw"><input id="'+id+'" type="checkbox"><span class="track"></span></label>'; return d; };
     const a=mk('parenHideOn','( ) 삭제','괄호 기호 ( ) 만 지워요 · 안의 글자는 그대로');
-    const b=mk('parenSmallOn','( ) 글자 작게','괄호 ( ) 안 글자를 작게 (sub 태그만큼)');
+    const b=mk('parenSmallOn','( ) 글자 작게','괄호 ( ) 안 글자를 작게 (sub 태그만큼) · ( ) 삭제와 같이 켜면 기호는 지우고 글자만 작게');
     anchorRow.after(a,b);
     parenHide=a.querySelector('input'); parenSmall=b.querySelector('input');
     const set=v=>{ try{ if(typeof window.pushUndo==='function') window.pushUndo('괄호 글자'); }catch(_){} state.parenMode=v; renderPreview(); };
-    parenHide.addEventListener('change',()=>set(parenHide.checked?'hide':''));
-    parenSmall.addEventListener('change',()=>set(parenSmall.checked?'small':''));
+    /* 둘 다 켤 수 있다: 기호는 지우고 안쪽 글자는 작게 */
+    const both=()=>set(parenHide.checked&&parenSmall.checked?'both':parenHide.checked?'hide':parenSmall.checked?'small':'');
+    parenHide.addEventListener('change',both);
+    parenSmall.addEventListener('change',both);
   }
   const PAREN=/（[^（）]*）|\([^()]*\)/g;
   const BODY='.n-bubble,.m-bubble,.n-plain,.t-inner,.script-dialogue';
@@ -31385,21 +31387,26 @@ window.__mkKeepSpaces=function(root){
     const nodes=[]; const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,null); let n;
     while((n=w.nextNode())) nodes.push(n);
     let full=''; const info=nodes.map(t=>{ const a=full.length; full+=t.nodeValue; return {t,a,b:full.length}; });
+    /* mode: 'hide' 기호만 감춤 / 'small' 괄호째 작게 / 'both' 기호는 감추고 안쪽 글자는 작게 */
     const ranges=[]; let m; PAREN.lastIndex=0;
-    /* 지우기는 괄호 기호만: 여는 기호·닫는 기호 한 글자씩만 감춘다 (안쪽 글자는 그대로) */
     while((m=PAREN.exec(full))){
-      if(mode==='hide'){ ranges.push([m.index,m.index+1]); ranges.push([m.index+m[0].length-1,m.index+m[0].length]); }
-      else ranges.push([m.index,m.index+m[0].length]);
+      const a=m.index, b=m.index+m[0].length;
+      if(mode==='small') ranges.push([a,b,'paren-mk-small']);
+      else{
+        ranges.push([a,a+1,'paren-mk-hide']);
+        if(mode==='both'&&b-1>a+1) ranges.push([a+1,b-1,'paren-mk-small']);
+        ranges.push([b-1,b,'paren-mk-hide']);
+      }
     }
     if(!ranges.length) return false;
     info.forEach(it=>{
       const segs=[];
-      ranges.forEach(r=>{ const a=Math.max(r[0],it.a), b=Math.min(r[1],it.b); if(b>a) segs.push([a-it.a,b-it.a]); });
+      ranges.forEach(r=>{ const a=Math.max(r[0],it.a), b=Math.min(r[1],it.b); if(b>a) segs.push([a-it.a,b-it.a,r[2]]); });
       if(!segs.length) return;
       const v=it.t.nodeValue, frag=document.createDocumentFragment(); let last=0;
       segs.forEach(sg=>{
         if(sg[0]>last) frag.appendChild(document.createTextNode(v.slice(last,sg[0])));
-        const sp=document.createElement('span'); sp.className=mode==='hide'?'paren-mk-hide':'paren-mk-small'; sp.textContent=v.slice(sg[0],sg[1]);
+        const sp=document.createElement('span'); sp.className=sg[2]; sp.textContent=v.slice(sg[0],sg[1]);
         frag.appendChild(sp); last=sg[1];
       });
       if(last<v.length) frag.appendChild(document.createTextNode(v.slice(last)));
@@ -31418,14 +31425,14 @@ window.__mkKeepSpaces=function(root){
     if(!seen&&lastShownBr) lastShownBr.classList.add('paren-mk-br');   /* 끝에 남은 빈 줄 */
   }
   function applyParen(){
-    const mode=state.parenMode==='small'||state.parenMode==='hide'?state.parenMode:'';
-    if(parenHide) parenHide.checked=mode==='hide';
-    if(parenSmall) parenSmall.checked=mode==='small';
+    const mode=['small','hide','both'].includes(state.parenMode)?state.parenMode:'';
+    if(parenHide) parenHide.checked=mode==='hide'||mode==='both';
+    if(parenSmall) parenSmall.checked=mode==='small'||mode==='both';
     if(!mode) return;
     const chat=document.getElementById('chat'); if(!chat) return;
     chat.querySelectorAll(BODY).forEach(el=>{
       if(el.closest('.paren-mk-done')) return;
-      if(markParens(el,mode)&&mode==='hide') hideEmptyLines(el);
+      if(markParens(el,mode)&&mode!=='small') hideEmptyLines(el);
     });
   }
   const prev=window.renderPreview;
