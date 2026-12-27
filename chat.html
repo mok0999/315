@@ -30657,6 +30657,12 @@ html.mk #msgImgBody .msg-img-thumb img{position:absolute!important;inset:0!impor
   #msgImgEditor:not([hidden]) #msgImgBody:not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
 }
 .mobile-ui #mDock #msgImgBody:not([hidden]){max-height:min(44vh,420px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+/* 그라데이션을 켜든 끄든 같은 모양: 칸을 늘려 채우지 않고 위에서부터 차곡차곡.
+   줄 높이는 내용만큼(max-content) → 길어져도 줄이 줄어들어 겹치는 일이 없다. 사진은 늘 120×120 정사각 */
+html.mk #msgImgBody:not([hidden]){align-content:start!important;grid-auto-rows:max-content!important;grid-template-rows:none!important}
+html.mk #msgImgBody .msg-img-thumb{width:120px!important;height:120px!important;min-height:0!important;max-height:none!important;aspect-ratio:1/1;align-self:start!important}
+html.mk #msgImgBody #imgSenderField{grid-column:1 / -1;margin:0!important;min-width:0}
+html.mk #msgImgBody #imgSenderField select{width:100%;box-sizing:border-box}
 </style>
 <script id="moko-photo-grad">
 (function(){
