@@ -1108,7 +1108,8 @@ mark,.rich-composer mark,.editable mark{border-radius:0!important}
 
 /* 기본 모드 내 말풍선(오른쪽): 꼬리도 오른쪽으로 */
 #chat:not(.bubble-tail-off) .n-msg.n-right .n-bubble:before{content:none!important}
-#chat:not(.bubble-tail-off) .n-msg.n-right:not(.continuation) .n-bubble:after{
+/* 꼬리 없는 테마(모서리·카드)·투명 말풍선에선 이 꼬리를 쓰지 않는다 (투명은 아래 .bubble-bg 쪽에서 그림) */
+#chat:not(.bubble-tail-off):not(.btheme-corner):not(.btheme-card):not(.bubble-translucent) .n-msg.n-right:not(.continuation) .n-bubble:after{
   content:''!important;position:absolute;z-index:-1;
   top:calc(7.6px - var(--bubble-tail-radius-delta,0px) * 0.02 + var(--bubble-tail-y,0px));
   right:calc(var(--bubble-tail-size,10px) * -0.9 + var(--bubble-tail-inward-delta,0px) * 0.55 + var(--bubble-tail-x,0px) + 1px);
@@ -11504,6 +11505,20 @@ window.saveImage=function(){
 }
 /* 보낸 말풍선 → 오른쪽 꼬리 (거울) */
 #chat.bubble-translucent:not(.bubble-tail-off) .m-msg.mine .m-bubble .bubble-bg:after{
+  content:'';
+  position:absolute;
+  top:calc(7.6px - var(--bubble-tail-radius-delta,0px) * 0.02 + var(--bubble-tail-y,0px));
+  right:calc(var(--bubble-tail-size,10px) * -0.9 + var(--bubble-tail-inward-delta,0px) * 0.55 + var(--bubble-tail-x,0px) + 1px);
+  width:0;
+  height:0;
+  border-top:calc(var(--bubble-tail-size,10px) * 0.08 + 0.6px - var(--bubble-tail-radius-delta,0px) * 0.01) solid transparent;
+  border-bottom:calc(var(--bubble-tail-size,10px) * 1.48 + 3.6px + var(--bubble-tail-radius-delta,0px) * 0.31) solid transparent;
+  border-left:calc(var(--bubble-tail-size,10px) * 1.28 + var(--bubble-tail-radius-base,15px) - var(--bubble-tail-inward-delta,0px) * 0.45) solid var(--bubble-bg);
+  pointer-events:none;
+}
+/* 기본 모드 내 말풍선(오른쪽): 투명 말풍선에서도 꼬리는 오른쪽 */
+#chat.bubble-translucent .n-msg.n-right .n-bubble .bubble-bg:before{content:none!important}
+#chat.bubble-translucent:not(.bubble-tail-off):not(.btheme-corner):not(.btheme-card) .n-msg.n-right:not(.continuation) .n-bubble .bubble-bg:after{
   content:'';
   position:absolute;
   top:calc(7.6px - var(--bubble-tail-radius-delta,0px) * 0.02 + var(--bubble-tail-y,0px));
