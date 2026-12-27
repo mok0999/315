@@ -31495,7 +31495,8 @@ function install(){
     r.innerHTML='<img alt="" id="gradClipThumb"><label class="btn sm bg-upload-btn" id="gradClipPick">↑ 사진 넣기<input accept="image/*" hidden type="file" id="gradClipFile"></label>'
       +'<button class="btn sm danger-ghost" type="button" id="gradClipClear">지우기</button><span class="gc-txt" id="gradClipTxt"></span>'
       +'<div class="colorgrid" id="gradClipCtrls">'
-      +'<div class="field" style="grid-column:1/-1"><label class="lb">사진 불투명도</label><div class="rangewrap"><input id="gcOp" type="range" min="0" max="100" step="1" value="100"><span class="val" id="gcOpV">100%</span></div></div>'
+      +'<div class="field"><label class="lb">사진 불투명도</label><div class="rangewrap"><input id="gcOp" type="range" min="0" max="100" step="1" value="100"><span class="val" id="gcOpV">100%</span></div></div>'
+      +'<div class="field"><label class="lb">사진 블러</label><div class="rangewrap"><input id="gcBlur" type="range" min="0" max="30" step="1" value="0"><span class="val" id="gcBlurV">0px</span></div></div>'
       +'<div class="field" style="grid-column:1/-1"><label class="lb">이미지 크기</label><div class="rangewrap"><input id="gcSize" type="range" min="40" max="600" step="1" value="100"><span class="val" id="gcSizeV">100%</span></div></div>'
       +'<div class="field"><label class="lb">가로 위치</label><div class="rangewrap"><input id="gcX" type="range" min="-800" max="800" step="1" value="0"><span class="val" id="gcXV">0px</span></div></div>'
       +'<div class="field"><label class="lb">세로 위치</label><div class="rangewrap"><input id="gcY" type="range" min="-800" max="800" step="1" value="0"><span class="val" id="gcYV">0px</span></div></div>'
@@ -31504,7 +31505,7 @@ function install(){
     /* 배경 이미지 칸의 크기·위치와 같은 값 (어느 쪽에서 바꿔도 같이 움직임) */
     $('gcOp').addEventListener('input',e=>{ safe(()=>setGradient('clipOp',e.target.value)); const v=$('gcOpV'); if(v) v.textContent=Math.round(e.target.value)+'%'; });
     safe(()=>enhanceRange('gcOp','gcOpV',{min:0,max:100,step:1,nudge:5,suffix:'%'}));
-    [['gcSize','gcSizeV','size',{min:40,max:600,step:1,nudge:10}],['gcX','gcXV','x',{min:-800,max:800,step:1,nudge:10}],['gcY','gcYV','y',{min:-800,max:800,step:1,nudge:10}]].forEach(([id,vid,key,o])=>{
+    [['gcBlur','gcBlurV','blur',{min:0,max:30,step:1,nudge:1}],['gcSize','gcSizeV','size',{min:40,max:600,step:1,nudge:10}],['gcX','gcXV','x',{min:-800,max:800,step:1,nudge:10}],['gcY','gcYV','y',{min:-800,max:800,step:1,nudge:10}]].forEach(([id,vid,key,o])=>{
       $(id).addEventListener('input',e=>{ safe(()=>setBackgroundImageValue(key,e.target.value)); });
       safe(()=>enhanceRange(id,vid,o));
     });
@@ -31528,7 +31529,7 @@ function sync(){
     const t=$('gradClipTxt'); if(t) t.textContent=has?'배경 이미지와 같은 사진이에요':'흐려지게 할 사진을 넣어 주세요';
     const cc=$('gradClipCtrls'); if(cc) cc.classList.toggle('on',has);
     if(has){
-      [['gcOp','gcOpV',(state.gradient&&state.gradient.clipOp!=null)?Number(state.gradient.clipOp):100,'%'],['gcSize','gcSizeV',Number(b.size)||100,'%'],['gcX','gcXV',Number(b.offsetX)||0,'px'],['gcY','gcYV',Number(b.offsetY)||0,'px']].forEach(([id,vid,v,u])=>{
+      [['gcOp','gcOpV',(state.gradient&&state.gradient.clipOp!=null)?Number(state.gradient.clipOp):100,'%'],['gcBlur','gcBlurV',Number(b.blur)||0,'px'],['gcSize','gcSizeV',Number(b.size)||100,'%'],['gcX','gcXV',Number(b.offsetX)||0,'px'],['gcY','gcYV',Number(b.offsetY)||0,'px']].forEach(([id,vid,v,u])=>{
         const el=$(id); if(el&&document.activeElement!==el) el.value=v;
         const vv=$(vid); if(vv) vv.textContent=v+u;
         const num=document.querySelector('.stepper input[data-stepper-for="'+id+'"]'); if(num&&document.activeElement!==num) num.value=v;
@@ -31575,7 +31576,7 @@ setTimeout(()=>safe(sync),700);
 'use strict';
 const $=id=>document.getElementById(id);
 const safe=fn=>{ try{ return fn(); }catch(e){ try{ console.warn('[frame]',e); }catch(_){} } };
-const DEF={on:false,v:32,h:32,img:'',imgSize:100,imgX:0,imgY:0,grad:false,gradAngle:180,gradMid:50,gradOp:60,clip:false,clipOp:100};
+const DEF={on:false,v:32,h:32,img:'',imgSize:100,imgX:0,imgY:0,grad:false,gradAngle:180,gradMid:50,gradOp:60,clip:false,clipOp:100,imgBlur:0};
 function F(){ if(!state.frame||typeof state.frame!=='object') state.frame={}; for(const k in DEF) if(!(k in state.frame)) state.frame[k]=DEF[k]; return state.frame; }
 function colorsDefault(){ const c=state.colors; if(!c.frameBg) c.frameBg='#FFFFFF'; if(!c.frameFrom) c.frameFrom='#F3D1DC'; if(!c.frameTo) c.frameTo='#C9D6EE'; }
 safe(()=>{ F(); colorsDefault(); });
@@ -31624,9 +31625,15 @@ async function paintFrame(ctx,W,H,s){
   const gradFill=(cx)=>{ const g=lin(cx,W,H,f.gradAngle); g.addColorStop(a,c.frameFrom||'#F3D1DC'); g.addColorStop(b,c.frameTo||'#C9D6EE'); return g; };
   const drawImg=(cx)=>{
     const iw=img.naturalWidth||1, ih=img.naturalHeight||1;
-    const r=Math.max(W/iw,H/ih)*Math.max(.2,(Number(f.imgSize)||100)/100);
+    const bl=Math.max(0,Number(f.imgBlur)||0)*s;
+    /* 블러를 주면 가장자리가 비치지 않게 번지는 폭만큼 살짝 키운다 (배경 이미지와 같은 방식) */
+    const grow=bl?1+(bl*3)/Math.max(1,Math.min(W,H)):1;
+    const r=Math.max(W/iw,H/ih)*Math.max(.2,(Number(f.imgSize)||100)/100)*grow;
     const dw=iw*r, dh=ih*r;
+    cx.save();
+    if(bl){ try{ cx.filter='blur('+bl.toFixed(2)+'px)'; }catch(_){} }
     cx.drawImage(img,(W-dw)/2+(Number(f.imgX)||0)*s,(H-dh)/2+(Number(f.imgY)||0)*s,dw,dh);
+    cx.restore();
   };
   if(img&&f.grad&&f.clip){
     ctx.fillStyle=gradFill(ctx); ctx.fillRect(0,0,W,H);
@@ -31720,7 +31727,7 @@ function build(){
   p.innerHTML='<div class="colorgrid">'+range('frV','위·아래 여백',0,300,f.v,'px')+range('frH','양옆 여백',0,300,f.h,'px')+'</div>'
     +'<div class="field"><label class="lb">여백 색</label><div class="colorrow" data-color="frameBg"></div></div>'
     +'<div class="field"><label class="lb">사진</label><div class="fr-img-row"><img alt="" id="frImgThumb"><label class="btn sm bg-upload-btn" id="frImgPick">↑ 사진 넣기<input accept="image/*" hidden type="file" id="frImgFile"></label><button class="btn sm danger-ghost" type="button" id="frImgClear">지우기</button></div></div>'
-    +'<div class="fr-sub colorgrid" id="frImgCtrls">'+range('frImgSize','사진 크기',40,600,f.imgSize,'%')+'<div></div>'+range('frImgX','가로 위치',-800,800,f.imgX,'px')+range('frImgY','세로 위치',-800,800,f.imgY,'px')+'</div>'
+    +'<div class="fr-sub colorgrid" id="frImgCtrls">'+range('frImgSize','사진 크기',40,600,f.imgSize,'%')+'<div></div>'+range('frImgX','가로 위치',-800,800,f.imgX,'px')+range('frImgY','세로 위치',-800,800,f.imgY,'px')+range('frImgBlur','사진 블러',0,30,f.imgBlur,'px')+'</div>'
     +'<div class="toggle"><div class="t-lb">그라데이션<span>사진이 있으면 사진 위로 깔려요</span></div><label class="sw"><input id="frGradOn" type="checkbox"><span class="track"></span></label></div>'
     +'<div class="fr-sub" id="frGradCtrls"><div class="colorgrid"><div class="field" style="margin:0"><label class="lb">시작 색</label><div class="colorrow" data-color="frameFrom"></div></div><div class="field" style="margin:0"><label class="lb">끝 색</label><div class="colorrow" data-color="frameTo"></div></div></div>'
     +'<div class="colorgrid">'+range('frGradAngle','각도',0,360,f.gradAngle,'°')+range('frGradMid','경계 위치',10,90,f.gradMid,'%')+'</div>'
@@ -31734,7 +31741,7 @@ function build(){
   $('frGradOn').addEventListener('change',e=>set('grad',e.target.checked));
   $('frClipOn').addEventListener('change',e=>set('clip',e.target.checked));
   [['frV','v',0,300,'px',4],['frH','h',0,300,'px',4],['frImgSize','imgSize',40,600,'%',10],['frImgX','imgX',-800,800,'px',10],['frImgY','imgY',-800,800,'px',10],
-   ['frGradAngle','gradAngle',0,360,'°',5],['frGradMid','gradMid',10,90,'%',1],['frGradOp','gradOp',0,100,'%',5],['frClipOp','clipOp',0,100,'%',5]].forEach(([id,key,min,max,u,nudge])=>{
+   ['frGradAngle','gradAngle',0,360,'°',5],['frGradMid','gradMid',10,90,'%',1],['frGradOp','gradOp',0,100,'%',5],['frClipOp','clipOp',0,100,'%',5],['frImgBlur','imgBlur',0,30,'px',1]].forEach(([id,key,min,max,u,nudge])=>{
     $(id).addEventListener('input',e=>{ const n=Math.max(min,Math.min(max,parseFloat(e.target.value)||0)); F()[key]=n; const vv=$(id+'V'); if(vv) vv.textContent=n+u; safe(()=>window.renderPreview()); safe(()=>{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }); });
     safe(()=>enhanceRange(id,id+'V',{min,max,step:1,nudge,suffix:u}));
   });
@@ -31762,7 +31769,7 @@ function syncUI(){
   $('frClipOn').checked=!!f.clip;
   $('frGradOpWrap').classList.toggle('on',has&&!!f.grad&&!f.clip);
   $('frClipOpWrap').classList.toggle('on',has&&!!f.grad&&!!f.clip);
-  [['frV','v','px'],['frH','h','px'],['frImgSize','imgSize','%'],['frImgX','imgX','px'],['frImgY','imgY','px'],['frGradAngle','gradAngle','°'],['frGradMid','gradMid','%'],['frGradOp','gradOp','%'],['frClipOp','clipOp','%']].forEach(([id,k,u])=>{
+  [['frV','v','px'],['frH','h','px'],['frImgSize','imgSize','%'],['frImgX','imgX','px'],['frImgY','imgY','px'],['frGradAngle','gradAngle','°'],['frGradMid','gradMid','%'],['frGradOp','gradOp','%'],['frClipOp','clipOp','%'],['frImgBlur','imgBlur','px']].forEach(([id,k,u])=>{
     const el=$(id); if(!el||document.activeElement===el) return; el.value=f[k];
     const vv=$(id+'V'); if(vv) vv.textContent=f[k]+u;
     const num=document.querySelector('.stepper input[data-stepper-for="'+id+'"]'); if(num&&document.activeElement!==num) num.value=f[k];
