@@ -20413,6 +20413,8 @@ function syncGifRow(){
     $('msgGifBtn').onclick=()=>window.exportGIF({preset:$('msgGifPreset').value});
   }
   if(mrow){
+    /* 움짤 저장 줄은 사진 칸 맨 아래 (다른 설정 칸이 나중에 붙어도) */
+    if(mrow.parentNode&&mrow.nextElementSibling) mrow.parentNode.appendChild(mrow);
     let draft=null; try{ draft=draftMsgImg; }catch(_){}
     ((ST()&&ST().messages)||[]).forEach(m=>{ if(m&&m.type==='image'&&m.image&&msgAnimSrc(m.image)) probeAnim(m.image); });
     const on=(draft&&msgAnimSrc(draft)&&probeAnim(draft))||animatedMsgImgs().length>0;
@@ -27912,6 +27914,7 @@ html.mk #photoEditMenu label.mk-hide{display:none!important}
       [[wField,offW],[hField,offH]].forEach(([f,off])=>{ f.querySelectorAll('input,button').forEach(el=>el.disabled=off); f.style.opacity=off?'.45':''; });
       marginField.classList.toggle('mk-off',split);
       marginField.querySelectorAll('input,button').forEach(el=>el.disabled=split);
+      try{ syncScale(); }catch(_){}
     }catch(_){}
   }
   function applyWH(){
@@ -27957,6 +27960,34 @@ html.mk #photoEditMenu label.mk-hide{display:none!important}
   }
   /* 너비를 움직이면 높이는 지금 값 그대로(틀만 넓어짐), 높이를 움직이면 너비 그대로 */
   W.addEventListener('input',applyWH); H.addEventListener('input',applyWH); R.addEventListener('input',applyR);
+
+  /* ---- 이미지 크기 (비율 유지): 사진을 자르지 않고 통째로 줄이고 키운다 ----
+     본문 폭 기준 %. 너비를 정하면 높이는 사진 원래 비율대로 따라가서 틀 = 사진 → 잘리는 부분이 없다.
+     값은 너비·높이 칸에도 그대로 들어간다 (그다음 너비·높이를 따로 움직이면 예전처럼 틀에 맞춰 자름). */
+  const sField=field('mkImgScale','이미지 크기 <span style="font-weight:500;opacity:.6">(비율 유지 · 안 잘림)</span>',100);
+  wh.insertBefore(sField,wField);
+  enhanceRange('mkImgScale','mkImgScaleV',{min:5,max:100,step:1,nudge:5});
+  const SC=$('mkImgScale');
+  const natCache=new Map();
+  const natOf=src=>{ if(!natCache.has(src)) natCache.set(src,natural(src)); return natCache.get(src); };
+  const baseW=m=>(m&&inSplit(m))?colWidth(m):maxWidth(m);
+  async function applyScale(){
+    const pct=Math.max(5,Math.min(100,Math.round(Number(SC.value)||100)));
+    const t=$('mkImgScaleV'); if(t) t.textContent=pct+'%';
+    const m=live(); const src=m?m.image:(typeof draftMsgImg!=='undefined'?draftMsgImg:null); if(!src) return;
+    const nat=await natOf(src); if(!nat||!nat.w||!nat.h) return;
+    let w=baseW(m)*pct/100, h=w*nat.h/nat.w;
+    if(h>MAXH){ h=MAXH; w=h*nat.w/nat.h; }
+    setV(W,Math.max(20,Math.round(w))); setV(H,Math.max(20,Math.round(h)));
+    applyWH();
+  }
+  SC.addEventListener('input',applyScale);
+  function syncScale(){
+    if(document.activeElement===SC||document.activeElement===num('mkImgScale')) return;
+    const m=live(), bw=baseW(m)||1;
+    const pct=Math.max(5,Math.min(100,Math.round((Number(W.value)||bw)/bw*100)));
+    setV(SC,pct); const t=$('mkImgScaleV'); if(t) t.textContent=pct+'%';
+  }
 
   /* 사진 추가할 때 미리 정한 값 넣기 */
   const oldAdd=window.addImage;
