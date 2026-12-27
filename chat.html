@@ -31382,5 +31382,89 @@ safe(()=>sync());
 document.addEventListener('DOMContentLoaded',()=>safe(()=>sync()));
 })();
 </script>
+<style id="moko-bg-image-accordion-style">
+/* 배경 이미지: 배경 묶음 안의 토글 + 펼침 (그라데이션·영상 배경과 같은 모양) */
+html.mk .settings-card #backgroundImageSection.bg-img-acc{border:0!important;margin:0!important;padding:0!important;background:none!important;box-shadow:none!important}
+#backgroundImageSection.bg-img-acc>.flat-tool-title{display:none!important}
+#backgroundImageSection.bg-img-acc>.flat-tool-body{padding:4px 0 6px!important;display:none!important}
+#backgroundImageSection.bg-img-acc.open>.flat-tool-body{display:block!important}
+#gradClipImgRow{display:none;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+#gradClipImgRow.show{display:flex}
+#gradClipImgRow img{width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#EAEAEC);display:none}
+#gradClipImgRow img.on{display:block}
+#gradClipImgRow .gc-txt{font-size:11.5px;color:var(--muted,#909096);flex:1 1 auto;min-width:0}
+</style>
+<script id="moko-bg-image-accordion">
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const safe=fn=>{ try{ return fn(); }catch(e){ try{ console.warn('[bg image acc]',e); }catch(_){} } };
+let wantOpen=false;   /* 이미지 없이 토글만 켠 상태 (넣을 준비) */
+let toggle=null, sec=null;
+function B(){ return state.backgroundImage; }
+function install(){
+  if(toggle) return true;
+  const stack=$('backgroundToggleStack'); sec=$('backgroundImageSection');
+  const grad=$('accGradient');
+  if(!stack||!sec||!grad) return false;
+  const f=document.createElement('div'); f.className='field'; f.id='bgImgToggleField';
+  f.innerHTML='<div class="toggle"><div class="t-lb">배경 이미지</div><label class="sw"><input id="bgImgOn" type="checkbox"><span class="track"></span></label></div>';
+  /* 그라데이션 배경 펼침 다음, 영상 배경 앞 */
+  (grad.parentNode===stack?grad:stack.lastElementChild).after(f); f.after(sec);
+  sec.classList.remove('mk-collapsible','mk-closed'); sec.classList.add('bg-img-acc');
+  toggle=f.querySelector('input');
+  toggle.addEventListener('change',()=>{
+    const b=B();
+    if(toggle.checked){
+      wantOpen=true;
+      if(!b.src&&b.offSrc){ b.src=b.offSrc; delete b.offSrc; }
+    }else{
+      wantOpen=false;
+      /* 끄면 지우지 않고 넣어 둔다 → 다시 켜면 그대로 돌아온다 */
+      if(b.src){ b.offSrc=b.src; b.src=''; }
+    }
+    safe(()=>updateBackgroundImageControls());
+    safe(()=>renderPreview());
+    sync();
+  });
+  /* 그라데이션 '이미지 클리핑' 아래: 사진 넣기 */
+  const clip=$('gradClipOn'); const clipField=clip&&clip.closest('.field');
+  if(clipField&&!$('gradClipImgRow')){
+    const r=document.createElement('div'); r.id='gradClipImgRow';
+    r.innerHTML='<img alt="" id="gradClipThumb"><label class="btn sm bg-upload-btn" id="gradClipPick">↑ 사진 넣기<input accept="image/*" hidden type="file" id="gradClipFile"></label>'
+      +'<button class="btn sm danger-ghost" type="button" id="gradClipClear">지우기</button><span class="gc-txt" id="gradClipTxt"></span>';
+    clipField.appendChild(r);
+    $('gradClipFile').addEventListener('change',e=>{ safe(()=>onBackgroundImageFile(e)); setTimeout(sync,300); });
+    $('gradClipClear').addEventListener('click',()=>{ safe(()=>clearBackgroundImage()); sync(); });
+  }
+  return true;
+}
+function sync(){
+  if(!install()) return;
+  const b=B(), has=!!(b&&b.src);
+  toggle.checked=has||wantOpen;
+  sec.classList.toggle('open',toggle.checked);
+  const row=$('gradClipImgRow');
+  if(row){
+    const g=state.gradient||{};
+    row.classList.toggle('show',!!g.on&&!!g.clip);
+    const th=$('gradClipThumb'); if(th){ if(has){ if(th.getAttribute('src')!==b.src) th.src=b.src; th.classList.add('on'); }else th.classList.remove('on'); }
+    const pick=$('gradClipPick'); if(pick&&pick.firstChild) pick.firstChild.textContent=has?'↑ 사진 바꾸기':'↑ 사진 넣기';
+    const clr=$('gradClipClear'); if(clr) clr.style.display=has?'':'none';
+    const t=$('gradClipTxt'); if(t) t.textContent=has?'배경 이미지와 같은 사진이에요':'흐려지게 할 사진을 넣어 주세요';
+  }
+}
+window.__syncBgImageAcc=sync;
+const prevR=window.renderPreview;
+if(typeof prevR==='function') window.renderPreview=function(){ const r=prevR.apply(this,arguments); safe(sync); return r; };
+const prevG=window.setGradient;
+if(typeof prevG==='function') window.setGradient=function(){ const r=prevG.apply(this,arguments); safe(sync); return r; };
+const prevU=window.updateBackgroundImageControls;
+if(typeof prevU==='function') window.updateBackgroundImageControls=function(){ const r=prevU.apply(this,arguments); safe(sync); return r; };
+safe(sync);
+document.addEventListener('DOMContentLoaded',()=>safe(sync));
+setTimeout(()=>safe(sync),700);
+})();
+</script>
 </body>
 </html>
