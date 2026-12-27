@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         티팟 → 채팅 발췌기
 // @namespace    https://mok0999.github.io/315/
-// @version      1.29
+// @version      1.30
 // @description  티팟에서 글을 긁으면 '대화 캡처' 대신 [발췌] 버튼이 떠요. [관리] 버튼으로 채팅을 발췌기 모양(일반·메신저·로그·대본)으로 보고, 멤버·글꼴·배경을 꾸미고, 설정을 내보내고 불러올 수 있어요.
 // @match        https://teapotchat.com/*
 // @match        https://*.teapotchat.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      *
 // ==/UserScript==
 (function () {
   'use strict';
@@ -16,7 +18,7 @@
 
   var APP = 'https://mok0999.github.io/315/chat.html';
   /* ---------- 긁은 글 기억 (아이폰은 버튼을 누르는 순간 선택이 풀릴 수 있어서 미리 잡아 둔다) ---------- */
-  var lastSel = '';
+  var lastSel = '', lastImgs = [];
   function readSel() {
     try { var s = window.getSelection(); if (!s) return ''; var m = mokoSelText(s); return m != null ? m : String(s); } catch (_) { return ''; }
   }
@@ -28,10 +30,18 @@
     if (!root || !root.querySelector('.moko-r')) return null;
     var rng = sel.getRangeAt(0);
     if (!rng.intersectsNode(root)) return null;
-    var list = Array.prototype.filter.call(root.querySelectorAll('.moko-r'), function (r) { return rng.intersectsNode(r); });
+    /* 줄(.moko-r)과 채팅에 뜬 사진(img)을 화면 순서대로. 사진은 [[moko-img:번호]] 자리표시로 넣고 주소는 selImgs 에 */
+    var list = Array.prototype.filter.call(root.querySelectorAll('.moko-r, div[class*="chat-md-image"] img'), function (r) {
+      if (r.tagName === 'IMG') return !r.closest('.moko-r') && (r.naturalWidth || r.width) >= 48 && rng.intersectsNode(r);
+      return rng.intersectsNode(r);
+    });
     if (!list.length) return null;
-    var out = [], prevLi = null;
+    var out = [], prevLi = null, imgs = [];
     list.forEach(function (row) {
+      if (row.tagName === 'IMG') {
+        var src = row.currentSrc || row.src; if (!src) return;
+        out.push('[[moko-img:' + imgs.length + ']]'); imgs.push(src); prevLi = null; return;
+      }
       var body = row.querySelector('.moko-bub,.moko-qd,.moko-plain,.moko-sd,.moko-narr');
       if (!body) return;
       var r2 = document.createRange();
@@ -51,17 +61,21 @@
       else out.push(name ? name + '｜' + t : t);
       prevLi = isLi ? row.__src : null;
     });
+    selImgs = imgs;
     return out.length ? out.join('\n\n') : null;
   }
+  var selImgs = [];
+  function stripImgMarks(t) { return String(t || '').replace(/\n*\[\[moko-img:\d+\]\]\n*/g, '\n\n').trim(); }
   document.addEventListener('copy', function (e) {
     try {
       var s = window.getSelection(), t = s && mokoSelText(s);
+      if (t) t = stripImgMarks(t);
       if (t && e.clipboardData) { e.clipboardData.setData('text/plain', t); e.preventDefault(); }
     } catch (_) {}
   }, true);
   document.addEventListener('selectionchange', function () {
     var t = readSel();
-    if (t.trim()) { lastSel = t; preload(); }
+    if (t.trim()) { lastSel = t; lastImgs = selImgs.slice(); preload(); }
   });
 
   function clean(t) {
@@ -76,7 +90,7 @@
     if (!frame.getAttribute('src')) frame.src = APP;
   }
   function sendUrl(text) {
-    return APP + '#moko-send=' + Date.now() + '&q=1&auto=1&text=' + encodeURIComponent(text);
+    return APP + '#moko-send=' + Date.now() + '&q=1&auto=1&text=' + encodeURIComponent(stripImgMarks(text));
   }
   function build() {
     if (host) return;
@@ -133,9 +147,39 @@
   function wantLook() {
     return typeof skinCfg !== 'undefined' && skinCfg && skinCfg.quote && skinCfg.sendLook !== false;
   }
-  function postSend(text) {
-    buildLook().then(function (look) {
-      try { frame.contentWindow.postMessage({ type: 'moko-send', text: narrMark(text, look), look: look }, 'https://mok0999.github.io'); } catch (_) { frame.src = sendUrl(text); }
+  /* 채팅 사진을 발췌기로 넘길 수 있게 data URL 로 (긴 변 1600px 안으로 줄임).
+     사이트 밖 주소라 fetch 가 막히면 GM_xmlhttpRequest 로 받는다. */
+  function blobToDataUrl(b) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result || '')); }; fr.onerror = function () { res(''); }; fr.readAsDataURL(b); }); }
+  function shrink(blob) {
+    if (!window.createImageBitmap) return blobToDataUrl(blob);
+    return createImageBitmap(blob).then(function (bm) {
+      var k = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+      if (k >= 1 && blob.size < 1500000) return blobToDataUrl(blob);
+      var c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      var png = /png|gif|webp/i.test(blob.type);
+      return c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92);
+    }).catch(function () { return blobToDataUrl(blob); });
+  }
+  function gmBlob(src) {
+    return new Promise(function (res, rej) {
+      if (typeof GM_xmlhttpRequest !== 'function') { rej(new Error('no gm')); return; }
+      GM_xmlhttpRequest({ method: 'GET', url: src, responseType: 'blob', onload: function (r) { r.status < 400 && r.response ? res(r.response) : rej(new Error('status ' + r.status)); }, onerror: rej, ontimeout: rej, timeout: 20000 });
+    });
+  }
+  function imgData(src) {
+    if (/^data:image\//.test(src)) return Promise.resolve(src);
+    return fetch(src, { mode: 'cors', credentials: 'omit' }).then(function (r) { if (!r.ok) throw 0; return r.blob(); })
+      .catch(function () { return gmBlob(src); })
+      .then(shrink).catch(function () { return ''; });
+  }
+  function postSend(text, imgs) {
+    imgs = imgs || lastImgs;
+    var hasImg = /\[\[moko-img:\d+\]\]/.test(text) && imgs && imgs.length;
+    Promise.all([buildLook(), hasImg ? Promise.all(imgs.map(imgData)) : Promise.resolve([])]).then(function (r) {
+      var look = r[0], data = r[1];
+      var t = hasImg ? text : stripImgMarks(text);
+      try { frame.contentWindow.postMessage({ type: 'moko-send', text: narrMark(t, look), look: look, images: data }, 'https://mok0999.github.io'); } catch (_) { frame.src = sendUrl(stripImgMarks(t)); }
     });
   }
   var prevOverflow = '';
@@ -190,7 +234,7 @@
     var b = mineRoot.querySelector('button');
     /* 누르는 순간 선택이 풀리기 전에 글을 잡는다 */
     var grabbed = '';
-    function grab() { var t = readSel(); grabbed = t.trim() ? t : lastSel; }
+    function grab() { var t = readSel(); if (t.trim()) { grabbed = t; lastImgs = selImgs.slice(); } else grabbed = lastSel; }
     b.addEventListener('touchstart', grab, { passive: true });
     b.addEventListener('mousedown', function (e) { e.preventDefault(); grab(); });
     b.addEventListener('click', function (e) {
@@ -1044,7 +1088,7 @@
   function narrMark(text, look) {
     if (!look || !look.narr || look.narr.toUpperCase() === String(look.text).toUpperCase()) return text;
     return String(text).split(/\n{2,}/).map(function (p) {
-      if (!p.trim() || /^\s*[^｜|\n]{1,24}[｜|]/.test(p)) return p;
+      if (!p.trim() || /^\s*[^｜|\n]{1,24}[｜|]/.test(p) || /^\s*\[\[moko-img:\d+\]\]\s*$/.test(p)) return p;
       /* 줄마다 따로 감싼다 — 여러 줄을 한 번에 감싸면 그 안의 목록 줄(- …)에서 색 표시가 끊겨 [#색]·[/] 가 글자로 보였다.
          목록 표시(- · 1.)는 색 표시 바깥에 둬야 발췌기가 목록으로 알아본다. */
       var tag = '[' + look.narr.toUpperCase() + ']';
