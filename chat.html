@@ -4599,6 +4599,62 @@ function formatIndentedParagraphs(content){
   paragraph(root,root.childNodes.length);
   return parts.join('');
 }
+/* 들여쓰기: 글씨가 커지는 제목(#, ##, 큰 글씨 크기, 마크다운 제목)과 목록 줄은 들여쓰지 않고,
+   그 다음에 오는 본문 첫 줄을 대신 들여쓴다. 작은 글씨(SUB 등)는 본문처럼 들여쓴다.
+   - 블럭 첫 줄이 본문이면 지금처럼 CSS text-indent 가 맡는다 (결과 그대로)
+   - 첫 줄이 제목/목록이면 noFirst → 블럭 text-indent 를 끄고, 다음 본문 줄 앞에 1em 칸을 넣는다 */
+function smartTextIndent(html){
+  const tpl=document.createElement('template'); tpl.innerHTML=html;
+  const root=tpl.content;
+  const basePt=(Number(state&&state.layout&&state.layout.fs)||16)*.75;
+  const isBig=el=>{
+    if(el.matches('h1,h2,h3,h4,h5,h6,.text-heading-1,.text-heading-2')) return true;
+    if(el.matches('.text-size-pt')){ const pt=Number(el.dataset.fontSizePt)||parseFloat(el.style.fontSize)||0; return pt>basePt+.01; }
+    return false;
+  };
+  const BLOCK='h1,h2,h3,h4,h5,h6,ul,ol,li,p,pre,blockquote,table,hr,.quote-fmt,.text-paragraph,.md-block';
+  const hasMd=!!root.querySelector('.md-block');
+  let noFirst=false, changed=false;
+  let owner=hasMd?null:'root';      /* 첫 줄을 CSS text-indent 로 들여쓰는 주인 */
+  let pending=hasMd;                 /* 다음 본문 줄 앞에 칸을 넣을 차례인가 */
+  let started=false, kind=null;
+  const endLine=()=>{ if(started){ pending=kind!=='prose'; owner=null; } started=false; kind=null; };
+  const sp=()=>{ const e=document.createElement('span'); e.className='ti-sp'; e.setAttribute('aria-hidden','true'); e.setAttribute('contenteditable','false'); e.style.cssText='display:inline-block;width:1em;text-indent:0'; return e; };
+  const visit=(node,ctx)=>{
+    [...node.childNodes].forEach(ch=>{
+      if(ch.nodeType===3){
+        if(!/\S/.test(ch.nodeValue)) return;
+        if(started) return;
+        started=true; kind=ctx.big?'big':(ctx.block?'block':'prose');
+        if(owner){
+          if(kind!=='prose'){ if(owner==='root') noFirst=true; else owner.style.textIndent='0'; changed=true; }
+          owner=null;
+        }else if(kind==='prose'&&pending){ ch.parentNode.insertBefore(sp(),ch); changed=true; }
+        pending=false;
+        return;
+      }
+      if(ch.nodeType!==1) return;
+      if(ch.tagName==='BR'){ endLine(); return; }
+      if(ch.classList.contains('ti-sp')) return;
+      const big=ctx.big||isBig(ch);
+      if(ch.matches(BLOCK)){
+        endLine();
+        const para=ch.classList.contains('text-paragraph')&&/text-indent/.test(ch.getAttribute('style')||'');
+        if(para) owner=ch;
+        const list=ch.matches('ul,ol,li,pre,table,hr,.quote-fmt');
+        visit(ch,{big:big||ch.matches('h1,h2,h3,h4,h5,h6'),block:ctx.block||list});
+        if(started) endLine();
+        if(ch.matches('ul,ol,h1,h2,h3,h4,h5,h6,pre,table,hr,blockquote')) pending=true;
+        return;
+      }
+      visit(ch,{big,block:ctx.block});
+    });
+  };
+  visit(root,{big:false,block:false});
+  if(!changed) return {html,noFirst:false};
+  const box=document.createElement('div'); box.appendChild(root);
+  return {html:box.innerHTML,noFirst};
+}
 function textRow(t,gap){
   const L=state.layout;
   const paragraphContent=L.textIndent&&!hasMarkdownBlock(t.content)&&/\n{2,}/.test(t.content)
@@ -4611,9 +4667,11 @@ function textRow(t,gap){
     :'';
   const st=`text-align:${t.align||'left'};color:${state.colors.nText};`
     +`font-size:${L.fs}px;line-height:${L.lh};margin-bottom:${gap}px;${scriptNarrationIndent}${wbStyle()}`;
+  const wrapped=typeWrap(paragraphContent,t.align||'left');
+  const indentInfo=L.textIndent?smartTextIndent(wrapped):{html:wrapped,noFirst:false};
   return `<div class="pmsg t-block ${scriptNarrationIndent?'script-narration-aligned':''}" style="${st}">
     ${ctrlHTML(t.id)}
-    <div class="t-inner editable" data-id="${t.id}" style="${L.textIndent?'text-indent:1em;':''}">${typeWrap(paragraphContent,t.align||'left')}</div>
+    <div class="t-inner editable" data-id="${t.id}" style="${L.textIndent&&!indentInfo.noFirst?'text-indent:1em;':''}">${indentInfo.html}</div>
   </div>`;
 }
 /* 말풍선 좌우 여백 — 전체 바깥 여백과 별개로 말풍선 행만 안쪽으로 */
@@ -12166,6 +12224,8 @@ requestAnimationFrame(syncCtrlScale);
 .quote-fmt{display:block;border-left:3.5px solid #8A8F98;padding:4px 0 4px 17px;margin:3px 0}
 /* 들여쓰기를 켜도 인용구 안은 들여쓰지 않는다 */
 .t-inner .quote-fmt{text-indent:0!important}
+/* 제목(inline-block)은 블럭 들여쓰기를 물려받아 자기 안에서 또 들여써지지 않게 */
+.t-inner .text-heading{text-indent:0!important}
 .fmt .qt{font-size:15px;line-height:1}
 /* ===== 미리보기 헤더: 확대·축소 버튼과 설명을 '미리보기' 글자 바로 옆 한 줄에 ===== */
 .preview-heading{flex-wrap:nowrap;align-items:center;position:relative}
