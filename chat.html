@@ -32128,6 +32128,7 @@ setTimeout(()=>safe(()=>{ syncUI(); applyPreview(); }),700);
 #tplSection .tpl-card svg{display:block;width:54px;height:54px}
 #tplSection .tpl-card span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #tplSection .tpl-opts{margin-top:14px;display:flex;flex-direction:column;gap:14px}
+#tplSection .tpl-opts[hidden]{display:none}
 #tplSection .tpl-ratio{display:flex;flex-wrap:wrap;gap:5px}
 #tplSection .tpl-ratio button{flex:1 0 auto;min-width:44px;padding:7px 6px;border:1px solid var(--line,#E4E4E7);border-radius:8px;background:var(--panel-2,#F7F7F8);
   font:600 11px/1 inherit;color:var(--muted,#71717A);cursor:pointer}
@@ -32362,7 +32363,8 @@ function thumb(def){
   return out+'</svg>';
 }
 function build(){
-  const panel=document.querySelector('#panel-layout .tool-panel-body');
+  /* 테마·배경 탭 맨 끝에 둔다 */
+  const panel=document.querySelector('#panel-style .tool-panel-body');
   if(!panel||$('tplSection')) return;
   const sec=document.createElement('div');
   sec.className='flat-tool-section'; sec.id='tplSection';
@@ -32377,7 +32379,7 @@ function build(){
     +  '<label class="sw"><input id="tplLock" type="checkbox"><span class="track"></span></label></div>'
     +  '<div class="tpl-note" id="tplNote"></div>'
     +'</div></div>';
-  panel.insertBefore(sec,panel.firstChild);
+  panel.appendChild(sec);
   const grid=$('tplGrid');
   const none=document.createElement('button'); none.type='button'; none.className='tpl-card'; none.dataset.tpl='';
   none.innerHTML='<svg viewBox="0 0 100 100"><rect x="18" y="12" width="64" height="76" rx="3" fill="none" stroke="#C4C4C8" stroke-dasharray="4 3"/></svg><span>없음</span>';
