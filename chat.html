@@ -10577,6 +10577,116 @@ stage.addEventListener('touchend',e=>{
     });
   }
 
+  /* 글 줄 상자 모으기: 같은 줄에 걸친 여러 글자 조각은 하나로 (top 기준 정렬 후 겹치면 합침) */
+  function colLineBoxes(rects){
+    const rs=rects.filter(r=>r.width>0.5&&r.height>0.5).map(r=>({top:r.top,bottom:r.bottom,left:r.left,right:r.right})).sort((a,b)=>a.top-b.top);
+    const out=[];
+    rs.forEach(r=>{ const last=out[out.length-1];
+      if(last&&r.top<last.bottom-2){ last.bottom=Math.max(last.bottom,r.bottom); last.top=Math.min(last.top,r.top); }
+      else out.push({top:r.top,bottom:r.bottom}); });
+    return out;
+  }
+  /* 요소 안 글자들만의 줄 상자 (요소 자체 상자는 빼고) */
+  function colTextRects(el){
+    const out=[];
+    try{
+      const tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      const rg=document.createRange();
+      for(let n=tw.nextNode();n;n=tw.nextNode()){
+        if(!n.nodeValue||!n.nodeValue.trim()) continue;
+        rg.selectNodeContents(n);
+        out.push(...rg.getClientRects());
+      }
+    }catch(_){}
+    return out;
+  }
+  function freezeColumnFlow(source,clone,scale){
+    const sChat=source.querySelector('#chat'), cChat=clone.querySelector('#chat');
+    if(!sChat||!cChat||!sChat.classList.contains('novel-mode')||sChat.classList.contains('variable-columns')) return;
+    const cs=getComputedStyle(sChat);
+    const cc=parseInt(cs.columnCount,10);
+    if(!(cc>1)&&(!cs.columnWidth||cs.columnWidth==='auto')) return;
+    const sKids=[...sChat.children], cKids=[...cChat.children];
+    if(sKids.length!==cKids.length) return;
+    const k=(scale>0&&Number.isFinite(scale))?scale:1;
+    const base=sChat.getBoundingClientRect();
+    const bl=parseFloat(cs.borderLeftWidth)||0, bt=parseFloat(cs.borderTopWidth)||0;
+    /* 미리보기에서 각 줄(조각)의 자리 — 단을 넘어 잘린 문단은 조각마다 rect 가 하나씩.
+       잘린 문단은 조각마다 그 안에 든 글 줄(첫 줄 위치·마지막 줄 아래)도 잰다
+       (widows/orphans 때문에 조각 상자 높이와 실제 글 줄이 딱 맞지 않을 수 있어서) */
+    const plan=sKids.map(el=>{
+      const frags=[...el.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      const list=frags.map(r=>({ x:(r.left-base.left)/k-bl, y:(r.top-base.top)/k-bt, w:r.width/k, h:r.height/k, raw:r, lines:[] }));
+      if(list.length>1){
+        const rects=colTextRects(el);
+        list.forEach(f=>{
+          const R=f.raw;
+          const mine=rects.filter(t=>{ const cx=(t.left+t.right)/2, cy=(t.top+t.bottom)/2; return cx>=R.left-1&&cx<=R.right+1&&cy>=R.top-1&&cy<=R.bottom+1; });
+          f.lines=colLineBoxes(mine).map(l=>({top:(l.top-R.top)/k, bottom:(l.bottom-R.top)/k}));
+        });
+      }
+      return list;
+    });
+    const W=sChat.offsetWidth, H=sChat.offsetHeight;
+    ['columns','column-count','column-width'].forEach(p=>cChat.style.setProperty(p,'auto','important'));
+    cChat.style.setProperty('position','relative','important');
+    cChat.style.setProperty('width',W+'px','important');
+    cChat.style.setProperty('height',H+'px','important');
+    cChat.style.setProperty('min-height',H+'px','important');
+    const pin=(el,r)=>{
+      el.style.setProperty('position','absolute','important');
+      el.style.setProperty('left',r.x.toFixed(2)+'px','important');
+      el.style.setProperty('top',r.y.toFixed(2)+'px','important');
+      el.style.setProperty('width',r.w.toFixed(2)+'px','important');
+      el.style.setProperty('max-width',r.w.toFixed(2)+'px','important');
+      el.style.setProperty('box-sizing','border-box','important');
+      el.style.setProperty('margin','0','important');
+    };
+    if(window.__colFreezeDebug) console.log('FZ plan',JSON.stringify(plan.map(l=>l.map(f=>[Math.round(f.x),Math.round(f.y),Math.round(f.h),f.lines.length])).filter(l=>l.length>1)),W,H);
+    const frag=[];
+    cKids.forEach((el,i)=>{
+      const rs=plan[i];
+      if(!rs.length){ el.style.setProperty('display','none','important'); return; }
+      pin(el,rs[0]);
+      if(rs.length>1) frag.push([el,rs]);
+    });
+    /* 잘린 문단: 한 덩어리(단 하나 폭)로 펼친 클론에서 줄 위치를 재고,
+       조각마다 '그 조각의 첫 줄'이 미리보기와 같은 자리에 오도록 올려서 창으로 자른다 */
+    frag.forEach(([el,rs])=>{
+      let lines=[];
+      try{ const top=el.getBoundingClientRect().top;
+        lines=colLineBoxes(colTextRects(el)).map(l=>({top:l.top-top,bottom:l.bottom-top})); }catch(_){}
+      const total=rs.reduce((a,f)=>a+f.lines.length,0);
+      const useLines=lines.length&&total===lines.length;
+      const anchor=document.createComment('col-freeze');
+      el.parentNode.insertBefore(anchor,el);
+      let idx=0, off=0;
+      rs.forEach((r,j)=>{
+        let shift=off, vis=Math.max(0,Math.min(r.h,H-r.y));
+        if(useLines&&r.lines.length){
+          shift=lines[idx].top-r.lines[0].top;
+          vis=Math.max(0,Math.min(r.lines[r.lines.length-1].bottom+1,H-r.y));
+        }
+        const win=document.createElement('div');
+        win.className='col-freeze-frag';
+        win.style.cssText='position:absolute;overflow:hidden;margin:0;padding:0;border:0;left:'+r.x.toFixed(2)+'px;top:'+r.y.toFixed(2)+'px;width:'+r.w.toFixed(2)+'px;height:'+vis.toFixed(2)+'px';
+        const copy=j===0?el:el.cloneNode(true);
+        copy.style.setProperty('position','relative','important');
+        copy.style.setProperty('top',(-shift).toFixed(2)+'px','important');
+        copy.style.setProperty('left','0','important');
+        win.appendChild(copy);
+        anchor.parentNode.insertBefore(win,anchor);
+        /* 이 조각 창 밖에 걸친 사진은 따로 덧그리지 않도록 감춘다 */
+        copy.querySelectorAll('img').forEach(img=>{
+          let y=0,n=img; while(n&&n!==copy){ y+=n.offsetTop||0; n=n.offsetParent; }
+          const h=img.offsetHeight||0;
+          if(y+h<=shift||y>=shift+vis) img.style.setProperty('visibility','hidden','important');
+        });
+        idx+=r.lines.length; off+=r.h;
+      });
+      anchor.remove();
+    });
+  }
   async function makeSnapshot(source){
     const width=Math.max(1,Math.ceil(source.offsetWidth));
     const height=Math.max(1,Math.ceil(source.offsetHeight));
@@ -10733,6 +10843,11 @@ stage.addEventListener('touchend',e=>{
         flow.style.setProperty('max-height',box.flowH.toFixed(2)+'px','important');
       }
     }
+    /* 아이폰(사파리) 저장: 여러 단(소설 비율 등 브라우저 단 나누기)은 사파리가 그림으로 다시 그릴 때
+       단 나누는 자리·높이를 미리보기와 다르게 잡는 일이 있다. 그러면 글은 밀리는데 따로 덧그리는
+       사진(프사)은 미리보기 자리에 찍혀 서로 어긋난다.
+       → 미리보기에 그려진 자리 그대로 각 줄을 고정 위치로 박아, 다시 단을 나눌 일이 없게 한다. */
+    try{ if(isTouchWebKit()||window.__forceColumnFreeze) freezeColumnFlow(source,clone,safeGeomScale); }catch(e){ try{ console.warn('[column freeze]',e); }catch(_){} }
     await waitForImages(clone);
     await nextPaint();
     const overlays=collectImageOverlays(clone,width,height);
