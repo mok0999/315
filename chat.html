@@ -31178,6 +31178,148 @@ window.addEventListener('message',function(e){
   insertText(String(e.data.text||''));
 });
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',take);else take();
+/* ===== 티스토리 스크립트: 티스토리 글쓰기 화면 뒤에 숨겨 띄운 발췌기에 글 + 테마를 보내면
+   발췌기 모양 그대로를 '글자(HTML, 모양은 style 속성에)'로 돌려준다 ===== */
+var TISTORY_ORIGIN=/^https:\/\/([a-z0-9-]+\.)*tistory\.com$/;
+function tsApplyTheme(t){
+  if(!t||typeof t!=='object')return;
+  if(t.colors) Object.assign(state.colors,t.colors);
+  if(t.layout) Object.assign(state.layout,defaultLayout(),JSON.parse(JSON.stringify(t.layout)));
+  if(t.export) Object.assign(state.export,JSON.parse(JSON.stringify(t.export))); else Object.assign(state.export,defaultExport());
+  if(t.credit) Object.assign(state.credit,{bold:false,italic:false,characterStyle:null,makerStyle:null,separatorColorTarget:null},JSON.parse(JSON.stringify(t.credit)));
+  else Object.assign(state.credit,defaultCredit());
+  state.transparentBg=!!t.transparentBg;
+  if(t.shape) state.shape=t.shape;
+  state.parenOn=!!t.parenOn;
+}
+var TS_INH=['color','font-family','font-size','font-weight','font-style','font-variant','line-height','letter-spacing','word-spacing','text-align','text-indent','text-transform','white-space','word-break','overflow-wrap','text-shadow','direction'];
+var TS_BOX=['margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left'];
+var TS_RAD=['border-top-left-radius','border-top-right-radius','border-bottom-right-radius','border-bottom-left-radius'];
+function tsStyle(cs,pcs,el,isRoot){
+  var o=[],add=function(k,v){ o.push(k+':'+v); };
+  var disp=cs.display; add('display',disp);
+  TS_INH.forEach(function(k){ var v=cs.getPropertyValue(k); if(isRoot||!pcs||pcs.getPropertyValue(k)!==v) add(k,v); });
+  if(cs.boxSizing==='border-box') add('box-sizing','border-box');
+  TS_BOX.forEach(function(k){ var v=cs.getPropertyValue(k); if(v&&v!=='0px') add(k,v); });
+  ['top','right','bottom','left'].forEach(function(sd){
+    var w=cs.getPropertyValue('border-'+sd+'-width'),st=cs.getPropertyValue('border-'+sd+'-style');
+    if(st!=='none'&&w!=='0px') add('border-'+sd,w+' '+st+' '+cs.getPropertyValue('border-'+sd+'-color'));
+  });
+  TS_RAD.forEach(function(k){ var v=cs.getPropertyValue(k); if(v&&v!=='0px') add(k,v); });
+  if(cs.backgroundColor!=='rgba(0, 0, 0, 0)') add('background-color',cs.backgroundColor);
+  if(cs.backgroundImage!=='none'){ add('background-image',cs.backgroundImage); add('background-size',cs.backgroundSize); add('background-position',cs.backgroundPosition); add('background-repeat',cs.backgroundRepeat); }
+  if(cs.boxShadow!=='none') add('box-shadow',cs.boxShadow);
+  if(cs.opacity!=='1') add('opacity',cs.opacity);
+  if(cs.transform!=='none'){ add('transform',cs.transform); add('transform-origin',cs.transformOrigin); }
+  if(cs.filter!=='none') add('filter',cs.filter);
+  if(cs.position!=='static'&&!isRoot){ add('position',cs.position); ['top','right','bottom','left'].forEach(function(k){ var v=cs.getPropertyValue(k); if(v!=='auto') add(k,v); }); if(cs.zIndex!=='auto') add('z-index',cs.zIndex); }
+  if(cs.overflow!=='visible') add('overflow',cs.overflow==='clip'?'hidden':cs.overflow);
+  if(cs.verticalAlign!=='baseline') add('vertical-align',cs.verticalAlign);
+  if(cs.float!=='none') add('float',cs.float);
+  if(/flex/.test(disp)){ add('flex-direction',cs.flexDirection); add('flex-wrap',cs.flexWrap); add('align-items',cs.alignItems); add('justify-content',cs.justifyContent); if(cs.gap!=='normal') add('gap',cs.gap); }
+  if(/grid/.test(disp)){ add('grid-template-columns',cs.gridTemplateColumns); add('align-items',cs.alignItems); if(cs.gap!=='normal') add('gap',cs.gap); }
+  if(pcs&&/flex|grid/.test(pcs.display)){ add('flex',cs.flexGrow+' '+cs.flexShrink+' '+cs.flexBasis); if(cs.alignSelf!=='auto') add('align-self',cs.alignSelf); if(cs.order!=='0') add('order',cs.order); }
+  if(cs.textDecorationLine&&cs.textDecorationLine!=='none') add('text-decoration',cs.textDecorationLine+' '+cs.textDecorationStyle+' '+cs.textDecorationColor);
+  if(cs.objectFit&&cs.objectFit!=='fill') add('object-fit',cs.objectFit);
+  if(cs.objectFit&&cs.objectPosition!=='50% 50%') add('object-position',cs.objectPosition);
+  var text=(el.textContent||'').trim()!=='';
+  var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  /* 높이는 글이 여러 줄로 흐르는 상자에는 넣지 않는다 (블로그 글꼴이 달라 줄 수가 바뀌어도 넘치지 않게) */
+  var multi=false;
+  if(text&&el.tagName!=='IMG'&&cs.position!=='absolute'){
+    try{ var rg=document.createRange(); rg.selectNodeContents(el); var tops={},n=0;
+      [].forEach.call(rg.getClientRects(),function(q){ if(q.width<1)return; var k=Math.round(q.top); if(!tops[k]){ tops[k]=1; n++; } });
+      multi=n>1; }catch(_){ multi=true; }
+  }
+  if(disp!=='inline'&&r){ add('width',(Math.round(parseFloat(cs.width)*100)/100||Math.round(r.width))+'px'); if(!multi) add('height',(Math.round(parseFloat(cs.height)*100)/100||Math.round(r.height))+'px'); }
+  if(cs.maxWidth!=='none'&&disp!=='inline') add('max-width',cs.maxWidth);
+  return o.join(';');
+}
+function tsPseudo(el,which,pcs){
+  var cs=getComputedStyle(el,which),c=cs.content;
+  if(!c||c==='none'||c==='normal')return null;
+  var sp=document.createElement('span');
+  var txt=''; var m=c.match(/^"(.*)"$/); if(m) txt=m[1].replace(/\\(.)/g,'$1'); else if(/^url\(/.test(c)) return null;
+  sp.textContent=txt;
+  var st=tsStyle(cs,pcs,sp,false);
+  /* 빈 내용(꼬리 등)은 크기를 꼭 넣는다 */
+  if(!txt){ st+=';width:'+cs.width+';height:'+cs.height; }
+  sp.setAttribute('style',st);
+  return sp;
+}
+async function tsShrinkImg(img,src){
+  try{
+    if(!/^data:image\//.test(src))return src;
+    var r=img.getBoundingClientRect(); var tw=Math.max(1,Math.round(r.width*2)),th=Math.max(1,Math.round(r.height*2));
+    var im=new Image(); im.src=src; await im.decode();
+    if(im.naturalWidth<=tw*1.2&&im.naturalHeight<=th*1.2)return src;
+    var k=Math.max(tw/im.naturalWidth,th/im.naturalHeight); var cw=Math.round(im.naturalWidth*k),ch=Math.round(im.naturalHeight*k);
+    var c=document.createElement('canvas'); c.width=cw; c.height=ch; c.getContext('2d').drawImage(im,0,0,cw,ch);
+    var out=/^data:image\/(png|gif|webp)/.test(src)?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.9);
+    return out.length<src.length?out:src;
+  }catch(_){ return src; }
+}
+async function tsInlineHTML(){
+  var root=document.getElementById('canvas'); if(!root)return '';
+  var cache=new Map();
+  async function walk(el,pcs,isRoot){
+    var cs=getComputedStyle(el);
+    if(cs.display==='none'||cs.visibility==='hidden')return null;
+    var tag=el.tagName.toLowerCase();
+    if(tag==='canvas'||tag==='script'||tag==='style'||tag==='input'||tag==='button')return null;
+    var out=document.createElement(tag==='img'?'img':(/^(span|b|strong|i|em|u|s|small|sub|sup|br|a)$/.test(tag)?tag:(cs.display==='inline'?'span':'div')));
+    if(tag==='br') return out;
+    out.setAttribute('style',tsStyle(cs,pcs,el,isRoot));
+    if(tag==='img'){
+      var src=el.currentSrc||el.src||''; if(!src)return null;
+      if(!cache.has(src)) cache.set(src,await tsShrinkImg(el,src));
+      out.setAttribute('src',cache.get(src)); out.setAttribute('alt','');
+      return out;
+    }
+    var bf=tsPseudo(el,'::before',cs); if(bf) out.appendChild(bf);
+    for(var ch=el.firstChild;ch;ch=ch.nextSibling){
+      if(ch.nodeType===3){ out.appendChild(document.createTextNode(ch.nodeValue)); continue; }
+      if(ch.nodeType!==1)continue;
+      var k=await walk(ch,cs,false); if(k) out.appendChild(k);
+    }
+    var af=tsPseudo(el,'::after',cs); if(af) out.appendChild(af);
+    return out;
+  }
+  var res=await walk(root,null,true); if(!res)return '';
+  res.style.position='relative'; res.style.margin='0 auto'; res.style.maxWidth='100%'; res.style.overflow='hidden';
+  return '<div class="moko-excerpt" style="margin:16px 0;overflow-x:auto">'+res.outerHTML+'</div>';
+}
+window.__mokoInlineHTML=tsInlineHTML;
+window.addEventListener('message',async function(e){
+  if(!TISTORY_ORIGIN.test(e.origin)||!e.data||typeof e.data.type!=='string'||e.data.type.indexOf('moko-ts-')!==0)return;
+  var d=e.data,reply=function(o){ try{ e.source.postMessage(Object.assign({id:d.id},o),e.origin); }catch(_){} };
+  if(d.type==='moko-ts-ping'){ reply({type:'moko-ts-ready'}); return; }
+  if(d.type!=='moko-ts-render')return;
+  /* 숨긴 아이프레임은 전환 효과가 멈춰 있을 수 있어서(배경색이 중간값으로 읽힘) 전환을 끈다 */
+  if(!document.getElementById('tsNoTransition')){ var nt=document.createElement('style'); nt.id='tsNoTransition'; nt.textContent='*,*::before,*::after{transition:none!important;animation:none!important}'; document.head.appendChild(nt); }
+  try{
+    if(Array.isArray(d.presets)&&d.presets.length){ presets=d.presets; try{ persistPresets(); }catch(_){} }
+    state.messages=[]; state.members=[]; state.meId='';
+    var ed0=document.getElementById('msgContent'); if(ed0){ ed0.value=''; try{ ed0.dispatchEvent(new Event('input',{bubbles:true})); }catch(_){} }
+    tsApplyTheme(d.theme);
+    var mode=['normal','messenger','log','script'].indexOf(d.mode)>=0?d.mode:'normal';
+    try{ if(typeof setMode==='function')setMode(mode); else state.mode=mode; }catch(_){ state.mode=mode; }
+    try{ syncControlsFromState(); renderMembers(); renderPresets(); }catch(_){}
+    quiet=true; auto=true;
+    insertText(String(d.text||''));
+    for(var i=0;i<60&&!state.messages.length;i++) await new Promise(function(r){setTimeout(r,50);});
+    try{ syncControlsFromState(); }catch(_){}
+    try{ if(typeof applyBackgroundLayers==='function')applyBackgroundLayers(); }catch(_){}
+    try{ renderPreview(); }catch(_){}
+    try{ if(typeof __ensureCurrentFontLoaded==='function') await Promise.race([__ensureCurrentFontLoaded(),new Promise(function(r){setTimeout(r,2500);})]); }catch(_){}
+    try{ await Promise.race([document.fonts.ready,new Promise(function(r){setTimeout(r,2000);})]); }catch(_){}
+    /* 화면 밖에 숨긴 아이프레임은 requestAnimationFrame 이 멈춰 있을 수 있어서 setTimeout 으로 기다린다 */
+    await new Promise(function(r){setTimeout(r,60);});
+    var html=await tsInlineHTML();
+    reply({type:'moko-ts-html',html:html,count:state.messages.length});
+  }catch(err){ reply({type:'moko-ts-error',error:String(err&&err.message||err)}); }
+});
+
 
 /* 사용자 지정 아래에 티팟 스크립트 설치 안내 */
 function buildSection(tries){
