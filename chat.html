@@ -1007,6 +1007,9 @@ body{min-width:0}
 /* Real character-width and tracking controls affect text, not bubbles or avatars. */
 .glyph-scale{display:block;max-width:100%;will-change:transform}
 .glyph-inline{display:inline-block;will-change:transform}
+/* 이름은 줄바꿈하지 않는다 — 저장본에서 일본어·한자 이름이 대체 글꼴 폭 차이로
+   마지막 글자만 다음 줄로 떨어져 대사와 겹치던 것 방지 */
+.n-name>.glyph-inline,.m-name>.glyph-inline{white-space:nowrap}
 .n-bubble .mimg,.n-plain .mimg,.m-bubble .mimg{transform:none!important;letter-spacing:normal!important}
 
 /* Saving controls. */
